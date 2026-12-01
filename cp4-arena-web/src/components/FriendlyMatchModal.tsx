@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, Gamepad2, ImagePlus, ShieldAlert, Skull, Swords, X } from 'lucide-react';
 import { uploadImageFileApi } from '../api';
 import { PlayerAvatar } from './PlayerAvatar';
+import { isPes13Game } from '../types';
 import type {
   FriendlyMatch,
   GameCatalogItem,
@@ -55,6 +56,8 @@ export function FriendlyMatchModal({
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
+  const hideNetworkIds = isPes13Game(gameTitle);
+
   const filteredOpponents = useMemo(() => {
     const q = opponentQuery.trim().toLowerCase();
     if (!q) return availableOpponents;
@@ -62,9 +65,9 @@ export function FriendlyMatchModal({
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.cp4Id.toLowerCase().includes(q) ||
-        p.elysiumNetId.toLowerCase().includes(q)
+        (!hideNetworkIds && p.elysiumNetId.toLowerCase().includes(q))
     );
-  }, [availableOpponents, opponentQuery]);
+  }, [availableOpponents, opponentQuery, hideNetworkIds]);
 
   const selectedOpponent =
     filteredOpponents.find((p) => p.id === opponentProfileId) || filteredOpponents[0] || null;
@@ -210,7 +213,7 @@ export function FriendlyMatchModal({
                 className="input"
                 value={opponentQuery}
                 onChange={(e) => setOpponentQuery(e.target.value)}
-                placeholder="بحث بالاسم أو CP4 ID أو ElysiumNet..."
+                placeholder={hideNetworkIds ? 'بحث بالاسم أو CP4 ID...' : 'بحث بالاسم أو CP4 ID أو ElysiumNet...'}
               />
               <select
                 className="input"
@@ -223,7 +226,8 @@ export function FriendlyMatchModal({
                 ) : (
                   filteredOpponents.map((opp) => (
                     <option key={opp.id} value={opp.id}>
-                      {opp.name} ({opp.cp4Id}){opp.elysiumNetId ? ` — ${opp.elysiumNetId}` : ''}
+                      {opp.name} ({opp.cp4Id})
+                      {!hideNetworkIds && opp.elysiumNetId ? ` — ${opp.elysiumNetId}` : ''}
                     </option>
                   ))
                 )}

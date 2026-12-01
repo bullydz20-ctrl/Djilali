@@ -55,6 +55,7 @@ import {
 } from './api';
 import { TopHeader } from './components/TopHeader';
 import { HomeScreen, resolveCurrentDiscordPlayer } from './screens/HomeScreen';
+import { isPes13Game } from './types';
 import type {
   ArenaState,
   Match,
@@ -498,12 +499,13 @@ export default function App() {
                   onStartDiscordLogin={() => startDiscordLogin('/')}
                   onDirectRegisterSaved={async () => {
                     if (!state.tournament || !activeDiscordProfile) return;
+                    const hideIds = isPes13Game(state.tournament.gameTitle);
                     await runAction(() =>
                       registerPlayerApi({
                         tournamentId: state.tournament!.id,
                         name: activeDiscordProfile.name,
-                        elysiumNetId: activeDiscordProfile.elysiumNetId,
-                        xeMoNetId: activeDiscordProfile.xeMoNetId || '',
+                        elysiumNetId: hideIds ? '' : activeDiscordProfile.elysiumNetId,
+                        xeMoNetId: hideIds ? '' : (activeDiscordProfile.xeMoNetId || ''),
                         avatarUrl: activeDiscordProfile.avatarUrl ?? null,
                         level: 'INTERMEDIATE',
                         clubName: '',
@@ -878,6 +880,7 @@ export default function App() {
           match={disputeMatch}
           player1={disputeMatch.player1Id ? playersById.get(disputeMatch.player1Id) ?? null : null}
           player2={disputeMatch.player2Id ? playersById.get(disputeMatch.player2Id) ?? null : null}
+          hideNetworkIds={isPes13Game(state?.tournament?.gameTitle)}
           onClose={() => setDisputeMatch(null)}
           onSubmit={async (payload) => {
             await runAction(() => submitMatchDisputeApi(disputeMatch.id, payload));
@@ -887,13 +890,14 @@ export default function App() {
       )}
 
       {profilePlayer && state && (() => {
+        const cleanEl = profilePlayer.elysiumNetId.trim().toLowerCase();
         const resolvedProfId =
           profilePlayer.profileId ??
           state.registeredPlayersDirectory?.find(
             (d) =>
               d.elysiumNetId &&
-              profilePlayer.elysiumNetId &&
-              d.elysiumNetId.trim().toLowerCase() === profilePlayer.elysiumNetId.trim().toLowerCase()
+              cleanEl &&
+              d.elysiumNetId.trim().toLowerCase() === cleanEl
           )?.id ??
           null;
         const profKey = resolvedProfId ? String(resolvedProfId) : '';
@@ -902,9 +906,15 @@ export default function App() {
             player={profilePlayer}
             stats={state.playerStats.find((s) => s.player.id === profilePlayer.id) ?? null}
             seasonEntry={
-              (state.seasonLeaderboard || []).find(
-                (e) => e.elysiumNetId.trim().toLowerCase() === profilePlayer.elysiumNetId.trim().toLowerCase()
-              ) ?? null
+              (resolvedProfId != null
+                ? (state.seasonLeaderboard || []).find((e) => e.profileId === resolvedProfId)
+                : undefined) ??
+              (cleanEl
+                ? (state.seasonLeaderboard || []).find(
+                    (e) => e.elysiumNetId.trim().toLowerCase() === cleanEl
+                  )
+                : undefined) ??
+              null
             }
             matches={state.allMatches}
             playersById={playersById}
@@ -913,6 +923,7 @@ export default function App() {
             unifiedStats={profKey ? (state.playerUnifiedStatsMap?.[profKey] ?? null) : null}
             victims={profKey ? (state.playerVictimsMap?.[profKey] ?? []) : []}
             friendlyMatches={state.friendlyMatches || []}
+            hideNetworkIds={isPes13Game(state.tournament?.gameTitle)}
             onClose={() => setProfilePlayer(null)}
           />
         );
@@ -961,13 +972,14 @@ export default function App() {
         <AccountProfileModal
           profile={activeDiscordProfile}
           seasonEntry={
-            activeDiscordProfile.elysiumNetId
+            (state?.seasonLeaderboard || []).find((e) => e.profileId === activeDiscordProfile.id) ??
+            (activeDiscordProfile.elysiumNetId
               ? (state?.seasonLeaderboard || []).find(
                   (e) =>
                     e.elysiumNetId.trim().toLowerCase() ===
                     activeDiscordProfile.elysiumNetId.trim().toLowerCase()
                 ) ?? null
-              : null
+              : null)
           }
           unifiedStats={state?.playerUnifiedStatsMap?.[String(activeDiscordProfile.id)] ?? null}
           victims={state?.playerVictimsMap?.[String(activeDiscordProfile.id)] ?? []}

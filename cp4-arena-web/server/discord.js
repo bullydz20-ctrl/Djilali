@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isPes13Tournament } from './constants.js';
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -61,16 +62,18 @@ export function buildAdminRegistrationNotification({
   tournamentName,
   gameTitle,
   elysiumNetId,
-  xeMoNetId = ''
+  xeMoNetId = '',
+  hideNetworkIds = false
 } = {}) {
   const mention = formatDiscordMention(discordUserId);
+  const omitIds = Boolean(hideNetworkIds || isPes13Tournament(gameTitle));
   const lines = [
     '📝 **طلب تسجيل جديد في بطولة CP4 ARENA**',
     mention ? `👤 **اللاعب:** ${mention} (${name || 'لاعب'})` : `👤 **اللاعب:** ${name || 'لاعب'}`,
     cp4Id ? `🆔 **رقم اللاعب:** \`${cp4Id}\`` : null,
     tournamentName ? `🏆 **البطولة:** ${tournamentName}${gameTitle ? ` (${gameTitle})` : ''}` : null,
-    `🎮 **معرف ElysiumNet:** \`${elysiumNetId || 'غير محدد'}\``,
-    `🎮 **معرف XeMoNet:** \`${xeMoNetId || 'غير محدد'}\``,
+    !omitIds ? `🎮 **معرف ElysiumNet:** \`${elysiumNetId || 'غير محدد'}\`` : null,
+    !omitIds ? `🎮 **معرف XeMoNet:** \`${xeMoNetId || 'غير محدد'}\`` : null,
     '⏳ **الحالة:** بانتظار موافقة المشرف'
   ].filter(Boolean);
 
@@ -87,16 +90,18 @@ export function buildPublicApprovalNotification({
   tournamentName,
   gameTitle,
   elysiumNetId,
-  xeMoNetId = ''
+  xeMoNetId = '',
+  hideNetworkIds = false
 } = {}) {
   const mention = formatDiscordMention(discordUserId);
+  const omitIds = Boolean(hideNetworkIds || isPes13Tournament(gameTitle));
   const lines = [
     '✅ **تم قبول واعتماد مشاركة لاعب في البطولة!**',
     mention ? `🔥 **البطل:** ${mention} (${name || 'لاعب'})` : `🔥 **اللاعب:** ${name || 'لاعب'}`,
     cp4Id ? `🆔 **رقم اللاعب:** \`${cp4Id}\`` : null,
     tournamentName ? `🏆 **البطولة:** ${tournamentName}${gameTitle ? ` (${gameTitle})` : ''}` : null,
-    elysiumNetId ? `🎮 **ElysiumNet:** \`${elysiumNetId}\`` : null,
-    xeMoNetId ? `🎮 **XeMoNet:** \`${xeMoNetId}\`` : null
+    !omitIds && elysiumNetId ? `🎮 **ElysiumNet:** \`${elysiumNetId}\`` : null,
+    !omitIds && xeMoNetId ? `🎮 **XeMoNet:** \`${xeMoNetId}\`` : null
   ].filter(Boolean);
 
   return {

@@ -33,7 +33,8 @@ import {
   ADMIN_PERMISSIONS_META,
   LEVEL_LABELS,
   SUB_ADMIN_PRESETS,
-  evaluatePinStrengthClient
+  evaluatePinStrengthClient,
+  isPes13Game
 } from '../types';
 import type {
   AdminAccount,
@@ -127,6 +128,7 @@ export function AdminPlayersTab({
   const profiles = state.playerProfiles ?? [];
   const discordStatus = state.discordStatus;
   const unlinkedParticipantsCount = state.players.filter((p) => !p.discordUserId).length;
+  const hideNetworkIds = isPes13Game(state.tournament?.gameTitle);
 
   async function handleStartDiscordOAuth() {
     setOauthBusy(true);
@@ -356,6 +358,7 @@ export function AdminPlayersTab({
           <AdminPlayerRow
             key={p.id}
             player={p}
+            hideNetworkIds={hideNetworkIds}
             onApprove={() => onStatusChange(p.id, 'APPROVED')}
             onReject={() => onStatusChange(p.id, 'REJECTED')}
             onLinkDiscord={() => setLinkingDiscordPlayer(p)}
@@ -372,6 +375,7 @@ export function AdminPlayersTab({
         <AdminPlayerRow
           key={p.id}
           player={p}
+          hideNetworkIds={hideNetworkIds}
           onReject={() => onStatusChange(p.id, 'REJECTED')}
           onLinkDiscord={() => setLinkingDiscordPlayer(p)}
           onEdit={() => setEditing(p)}
@@ -388,6 +392,7 @@ export function AdminPlayersTab({
             <AdminPlayerRow
               key={p.id}
               player={p}
+              hideNetworkIds={hideNetworkIds}
               onApprove={() => onStatusChange(p.id, 'APPROVED')}
               onLinkDiscord={() => setLinkingDiscordPlayer(p)}
               onEdit={() => setEditing(p)}
@@ -400,6 +405,7 @@ export function AdminPlayersTab({
       {showAddModal && (
         <AdminAddPlayerModal
           initialProfile={prefillProfile}
+          hideNetworkIds={hideNetworkIds}
           onClose={() => {
             setShowAddModal(false);
             setPrefillProfile(null);
@@ -414,6 +420,7 @@ export function AdminPlayersTab({
 
       {showBulkModal && (
         <BulkImportPlayersModal
+          hideNetworkIds={hideNetworkIds}
           onClose={() => setShowBulkModal(false)}
           onImport={async (linesText, status) => {
             await onBulkImport(linesText, status);
@@ -425,6 +432,7 @@ export function AdminPlayersTab({
       {editing && (
         <EditPlayerModal
           player={editing}
+          hideNetworkIds={hideNetworkIds}
           onClose={() => setEditing(null)}
           onSave={async (payload) => {
             await onUpdateDetails(editing.id, payload);
@@ -474,6 +482,7 @@ export function AdminPlayersTab({
         <LinkPlayerDiscordModal
           player={linkingDiscordPlayer}
           profiles={profiles}
+          hideNetworkIds={hideNetworkIds}
           onClose={() => setLinkingDiscordPlayer(null)}
           onLink={async (payload) => {
             await onLinkPlayerDiscord(linkingDiscordPlayer.id, payload);
@@ -486,9 +495,11 @@ export function AdminPlayersTab({
 }
 
 function BulkImportPlayersModal({
+  hideNetworkIds = false,
   onClose,
   onImport
 }: {
+  hideNetworkIds?: boolean;
   onClose: () => void;
   onImport: (linesText: string, status: 'APPROVED' | 'PENDING') => Promise<void>;
 }) {
@@ -508,14 +519,16 @@ function BulkImportPlayersModal({
         <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
           اكتب كل لاعب في سطر منفصل بالصيغة:
           <br />
-          <strong style={{ color: 'var(--cyber-sky)' }}>الاسم | معرف ElysiumNet/ XeMoNat | النادي (اختياري)</strong>
+          <strong style={{ color: 'var(--cyber-sky)' }}>
+            {hideNetworkIds ? 'الاسم | النادي (اختياري)' : 'الاسم | معرف ElysiumNet/ XeMoNat | النادي (اختياري)'}
+          </strong>
         </div>
         <textarea
           className="input"
           style={{ minHeight: 150, direction: 'ltr', textAlign: 'left' }}
           value={linesText}
           onChange={(e) => setLinesText(e.target.value)}
-          placeholder={'أحمد | ahmed_x1 | Real Madrid\nسالم | salem_pro | Barcelona'}
+          placeholder={hideNetworkIds ? 'أحمد | Real Madrid\nسالم | Barcelona' : 'أحمد | ahmed_x1 | Real Madrid\nسالم | salem_pro | Barcelona'}
         />
         <div className="arena-subcard" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: '0.84rem', fontWeight: 700 }}>اعتماد اللاعبين تلقائياً فور الاستيراد</span>
@@ -550,6 +563,7 @@ function BulkImportPlayersModal({
 
 function AdminPlayerRow({
   player,
+  hideNetworkIds = false,
   onApprove,
   onReject,
   onLinkDiscord,
@@ -557,6 +571,7 @@ function AdminPlayerRow({
   onDelete
 }: {
   player: Player;
+  hideNetworkIds?: boolean;
   onApprove?: () => void;
   onReject?: () => void;
   onLinkDiscord: () => void;
@@ -599,8 +614,8 @@ function AdminPlayerRow({
             </span>
           </div>
           <div style={{ fontSize: '0.76rem', color: 'var(--cyber-sky)' }}>
-            {player.elysiumNetId}
-            {player.xeMoNetId ? ` • ${player.xeMoNetId}` : ''} • {LEVEL_LABELS[player.level].label} ({player.ovrRating})
+            {!hideNetworkIds && player.elysiumNetId ? `${player.elysiumNetId}${player.xeMoNetId ? ` • ${player.xeMoNetId}` : ''} • ` : ''}
+            {LEVEL_LABELS[player.level].label} ({player.ovrRating})
             {player.discordUserId ? ` • Discord: ${player.discordUserId}` : ''}
           </div>
         </div>
@@ -646,10 +661,12 @@ function AdminPlayerRow({
 
 function AdminAddPlayerModal({
   initialProfile,
+  hideNetworkIds = false,
   onClose,
   onAdd
 }: {
   initialProfile?: PlayerProfile | null;
+  hideNetworkIds?: boolean;
   onClose: () => void;
   onAdd: (payload: {
     profileId?: number | null;
@@ -665,8 +682,8 @@ function AdminAddPlayerModal({
   }) => Promise<void>;
 }) {
   const [name, setName] = useState(initialProfile?.name || '');
-  const [elysiumId, setElysiumId] = useState(initialProfile?.elysiumNetId || '');
-  const [xeMoNetId, setXeMoNetId] = useState(initialProfile?.xeMoNetId || '');
+  const [elysiumId, setElysiumId] = useState(hideNetworkIds ? '' : (initialProfile?.elysiumNetId || ''));
+  const [xeMoNetId, setXeMoNetId] = useState(hideNetworkIds ? '' : (initialProfile?.xeMoNetId || ''));
   const [clubName, setClubName] = useState('');
   const [level, setLevel] = useState<PlayerLevel>('INTERMEDIATE');
   const [ovrRating, setOvrRating] = useState(String(LEVEL_LABELS.INTERMEDIATE.ovr));
@@ -718,8 +735,12 @@ function AdminAddPlayerModal({
         </div>
 
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم اللاعب *" />
-        <input className="input" value={elysiumId} onChange={(e) => setElysiumId(e.target.value)} placeholder="معرف اللاعب في ElysiumNet *" />
-        <input className="input" value={xeMoNetId} onChange={(e) => setXeMoNetId(e.target.value)} placeholder="معرف XeMoNet (اختياري)" />
+        {!hideNetworkIds && (
+          <>
+            <input className="input" value={elysiumId} onChange={(e) => setElysiumId(e.target.value)} placeholder="معرف اللاعب في ElysiumNet *" />
+            <input className="input" value={xeMoNetId} onChange={(e) => setXeMoNetId(e.target.value)} placeholder="معرف XeMoNet (اختياري)" />
+          </>
+        )}
         <input className="input" value={clubName} onChange={(e) => setClubName(e.target.value)} placeholder="النادي / الشخصية المفضلة" />
         <input className="input" type="number" min={60} max={99} value={ovrRating} onChange={(e) => setOvrRating(e.target.value)} placeholder="التقييم (60-99)" />
 
@@ -752,7 +773,7 @@ function AdminAddPlayerModal({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={saving || uploading || !name.trim() || !elysiumId.trim()}
+            disabled={saving || uploading || !name.trim() || (!hideNetworkIds && !elysiumId.trim())}
             onClick={async () => {
               setSaving(true);
               setErr('');
@@ -760,8 +781,8 @@ function AdminAddPlayerModal({
                 await onAdd({
                   profileId: initialProfile?.id ?? null,
                   name: name.trim(),
-                  elysiumNetId: elysiumId.trim(),
-                  xeMoNetId: xeMoNetId.trim(),
+                  elysiumNetId: hideNetworkIds ? '' : elysiumId.trim(),
+                  xeMoNetId: hideNetworkIds ? '' : xeMoNetId.trim(),
                   discordUserId: initialProfile?.discordUserId ?? null,
                   avatarUrl,
                   level,
@@ -789,15 +810,17 @@ function AdminAddPlayerModal({
 
 function EditPlayerModal({
   player,
+  hideNetworkIds = false,
   onClose,
   onSave
 }: {
   player: Player;
+  hideNetworkIds?: boolean;
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
 }) {
   const [name, setName] = useState(player.name);
-  const [elysiumId, setElysiumId] = useState(player.elysiumNetId);
+  const [elysiumId, setElysiumId] = useState(hideNetworkIds ? '' : player.elysiumNetId);
   const [clubName, setClubName] = useState(player.clubName);
   const [level, setLevel] = useState<PlayerLevel>(player.level);
   const [ovrRating, setOvrRating] = useState(String(player.ovrRating));
@@ -843,7 +866,9 @@ function EditPlayerModal({
           )}
         </div>
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم" />
-        <input className="input" value={elysiumId} onChange={(e) => setElysiumId(e.target.value)} placeholder="معرف اللاعب في ElysiumNet/ XeMoNat" />
+        {!hideNetworkIds && (
+          <input className="input" value={elysiumId} onChange={(e) => setElysiumId(e.target.value)} placeholder="معرف اللاعب في ElysiumNet/ XeMoNat" />
+        )}
         <input className="input" value={clubName} onChange={(e) => setClubName(e.target.value)} placeholder="النادي / الفريق" />
         <input className="input" type="number" min={60} max={99} value={ovrRating} onChange={(e) => setOvrRating(e.target.value)} placeholder="التقييم (60-99)" />
         <div className="chip-row">
@@ -866,8 +891,17 @@ function EditPlayerModal({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={uploading || !name.trim() || !elysiumId.trim()}
-            onClick={() => onSave({ name, elysiumNetId: elysiumId, clubName, level, ovrRating: Number(ovrRating) || 81, avatarUrl })}
+            disabled={uploading || !name.trim() || (!hideNetworkIds && !elysiumId.trim())}
+            onClick={() =>
+              onSave({
+                name,
+                elysiumNetId: hideNetworkIds ? '' : elysiumId,
+                clubName,
+                level,
+                ovrRating: Number(ovrRating) || 81,
+                avatarUrl
+              })
+            }
           >
             حفظ
           </button>
@@ -1401,11 +1435,13 @@ function MergeProfilesModal({
 function LinkPlayerDiscordModal({
   player,
   profiles,
+  hideNetworkIds = false,
   onClose,
   onLink
 }: {
   player: Player;
   profiles: PlayerProfile[];
+  hideNetworkIds?: boolean;
   onClose: () => void;
   onLink: (payload: {
     targetProfileId?: number | null;
@@ -1498,7 +1534,8 @@ function LinkPlayerDiscordModal({
           <div>
             <h3 style={{ margin: 0, color: 'var(--championship-gold)' }}>ربط المشارك بحساب Discord موثق</h3>
             <div style={{ fontSize: '0.78rem', color: 'var(--cyber-sky)', marginTop: 2 }}>
-              {player.name} • {player.elysiumNetId} {player.cp4Id ? `(${player.cp4Id})` : ''}
+              {player.name}
+              {!hideNetworkIds && player.elysiumNetId ? ` • ${player.elysiumNetId}` : ''} {player.cp4Id ? `(${player.cp4Id})` : ''}
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="إغلاق">
@@ -1844,6 +1881,7 @@ export function AdminMatchesTab({
         playersById={playersById}
         canEdit={true}
         scoreUnitLabel={state.tournament?.scoreUnitLabel || 'نقطة'}
+        hideNetworkIds={isPes13Game(state.tournament?.gameTitle)}
         onQuickUpdateGoals={onQuickUpdateGoals}
         onOpenDetailedEditor={onEditMatch}
         onToggleCheckIn={onToggleCheckIn}

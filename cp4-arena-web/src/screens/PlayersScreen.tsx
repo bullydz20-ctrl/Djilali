@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Lock, Search, Shield, UserPlus, Users } from 'lucide-react';
 import { EmptyStatePanel, PlayerAvatar } from '../components/PlayerAvatar';
 import { DiscordLogoIcon } from '../components/TopHeader';
-import { LEVEL_LABELS } from '../types';
+import { LEVEL_LABELS, isPes13Game } from '../types';
 import type { ArenaState, Player, PlayerProfile } from '../types';
 
 export function PlayersScreen({
@@ -20,17 +20,25 @@ export function PlayersScreen({
 }) {
   const [search, setSearch] = useState('');
   const statsById = new Map(state.playerStats.map((s) => [s.player.id, s]));
+  const seasonByProfileId = new Map(
+    (state.seasonLeaderboard || [])
+      .filter((s) => s.profileId != null)
+      .map((s) => [s.profileId as number, s])
+  );
   const seasonByElysium = new Map(
-    (state.seasonLeaderboard || []).map((s) => [s.elysiumNetId.trim().toLowerCase(), s])
+    (state.seasonLeaderboard || [])
+      .filter((s) => Boolean(s.elysiumNetId?.trim()))
+      .map((s) => [s.elysiumNetId.trim().toLowerCase(), s])
   );
   const unit = state.tournament?.scoreUnitLabel || 'نقطة';
+  const hideNetworkIds = isPes13Game(state.tournament?.gameTitle);
 
   const q = search.trim().toLowerCase();
   const filtered = q
     ? state.approvedPlayers.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
-          p.elysiumNetId.toLowerCase().includes(q) ||
+          (!hideNetworkIds && p.elysiumNetId.toLowerCase().includes(q)) ||
           p.clubName.toLowerCase().includes(q)
       )
     : state.approvedPlayers;
@@ -91,7 +99,7 @@ export function PlayersScreen({
           className="input"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="ابحث بالاسم أو معرف ElysiumNet/ XeMoNat..."
+          placeholder={hideNetworkIds ? 'ابحث بالاسم أو الفريق...' : 'ابحث بالاسم أو معرف ElysiumNet/ XeMoNat...'}
           style={{ paddingRight: 38 }}
         />
       </div>
@@ -106,8 +114,12 @@ export function PlayersScreen({
           }
           subtitle={
             state.approvedPlayers.length === 0
-              ? 'يمكن للاعبين إرسال طلبات التسجيل بالاسم ومعرف ElysiumNet/ XeMoNat، وستظهر بطاقاتهم الاحترافية هنا فور اعتمادها.'
-              : 'جرّب البحث باسم آخر أو بمعرف ElysiumNet/ XeMoNat.'
+              ? hideNetworkIds
+                ? 'يمكن للاعبين إرسال طلبات التسجيل، وستظهر بطاقاتهم الاحترافية هنا فور اعتمادها.'
+                : 'يمكن للاعبين إرسال طلبات التسجيل بالاسم ومعرف ElysiumNet/ XeMoNat، وستظهر بطاقاتهم الاحترافية هنا فور اعتمادها.'
+              : hideNetworkIds
+                ? 'جرّب البحث باسم لاعب آخر.'
+                : 'جرّب البحث باسم آخر أو بمعرف ElysiumNet/ XeMoNat.'
           }
           actionLabel={state.isRegistrationOpenNow && state.approvedPlayers.length === 0 ? 'تسجيل أول لاعب' : undefined}
           onAction={state.isRegistrationOpenNow && state.approvedPlayers.length === 0 ? onOpenRegister : undefined}
@@ -126,7 +138,10 @@ export function PlayersScreen({
                 ? 'var(--electric-cobalt)'
                 : 'var(--cyber-sky)';
 
-            const seasonInfo = seasonByElysium.get(player.elysiumNetId.trim().toLowerCase());
+            const cleanEl = player.elysiumNetId.trim().toLowerCase();
+            const seasonInfo =
+              (player.profileId != null ? seasonByProfileId.get(player.profileId) : undefined) ??
+              (cleanEl ? seasonByElysium.get(cleanEl) : undefined);
 
             return (
               <div
@@ -207,13 +222,15 @@ export function PlayersScreen({
                     </span>
                   )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.76rem', color: 'var(--cyber-sky)', marginTop: 2 }}>
-                  <Shield size={13} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {player.elysiumNetId}
-                    {player.xeMoNetId ? ` • ${player.xeMoNetId}` : ''}
-                  </span>
-                </div>
+                {!hideNetworkIds && (player.elysiumNetId || player.xeMoNetId) && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.76rem', color: 'var(--cyber-sky)', marginTop: 2 }}>
+                    <Shield size={13} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {player.elysiumNetId}
+                      {player.xeMoNetId ? ` • ${player.xeMoNetId}` : ''}
+                    </span>
+                  </div>
+                )}
                 {player.clubName && (
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
                     الفريق: {player.clubName}

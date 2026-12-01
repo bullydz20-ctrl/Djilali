@@ -2,7 +2,7 @@ import { LayoutGrid } from 'lucide-react';
 import { EmptyStatePanel, PlayerAvatar } from '../components/PlayerAvatar';
 import { MatchResultsTable } from '../components/MatchResultsTable';
 import { RacingOverviewPanel, isRacingFormat } from '../components/RacingSection';
-import { adminHasPermission } from '../types';
+import { adminHasPermission, isPes13Game } from '../types';
 import type { ArenaState, GroupStandingRow, Match, Player, RaceEntry, RaceStage } from '../types';
 
 export function GroupsScreen({
@@ -36,6 +36,7 @@ export function GroupsScreen({
   const canEditScores = adminHasPermission(state.currentAdmin, 'EDIT_SCORES');
   const canRunDraw = adminHasPermission(state.currentAdmin, 'RUN_DRAW');
   const unit = t?.scoreUnitLabel || 'نقطة';
+  const hideNetworkIds = isPes13Game(t?.gameTitle);
 
   if (!t) return null;
 
@@ -93,6 +94,7 @@ export function GroupsScreen({
               onVotePrediction={onVotePrediction}
               onOpenDispute={onOpenDispute}
               showFilters={false}
+              hideNetworkIds={hideNetworkIds}
             />
           )}
         </div>
@@ -115,6 +117,7 @@ export function GroupsScreen({
               onToggleCheckIn={onToggleCheckIn}
               onVotePrediction={onVotePrediction}
               onOpenDispute={onOpenDispute}
+              hideNetworkIds={hideNetworkIds}
             />
           )}
         </div>

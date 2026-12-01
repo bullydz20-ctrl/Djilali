@@ -239,6 +239,11 @@ export const SUB_ADMIN_PRESETS = [
   }
 ];
 
+export function isPes13Tournament(gameTitle) {
+  const normalized = String(gameTitle || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return normalized === 'pes 13' || normalized === 'pes13';
+}
+
 export const GAME_CATALOG = [
   {
     id: 'FIFA 22',
@@ -261,10 +266,38 @@ export const GAME_CATALOG = [
     supportsBestOf: false,
     defaultBestOf: 1,
     supportsCustomRacePoints: false,
+    requiresNetworkIds: true,
     onlineStatus: OnlineCompatibilityStatus.LOCAL_OR_LAN_ONLY,
     onlineStatusLabelAr: 'محلي / تحقق مطلوب (خوادم EA الرسمية أُغلقت في نوفمبر 2024)',
     compatibilityNoteAr:
       'تم إغلاق خوادم EA الرسمية لـ FIFA 22. اللعب المعتمد حالياً محلي (حضوري) أو عبر Share Play / شبكة محلية بعد تحقق المنظم.'
+  },
+  {
+    id: 'PES 13',
+    label: 'PES 13',
+    categoryAr: 'كرة قدم',
+    categoryType: 'FOOTBALL',
+    scoreUnitLabel: 'هدف',
+    defaultRule: 'المباراة الكاملة (10 دقائق لكل مباراة)',
+    defaultDuration: 12,
+    supportedFormats: [
+      TournamentFormat.GROUPS_KNOCKOUT,
+      TournamentFormat.LEAGUE_KNOCKOUT,
+      TournamentFormat.DIRECT_KNOCKOUT
+    ],
+    defaultFormat: TournamentFormat.GROUPS_KNOCKOUT,
+    supportedPlayModes: [PlayMode.TEAMS, PlayMode.SOLO_1V1],
+    defaultPlayMode: PlayMode.TEAMS,
+    supportsTeamSize: true,
+    defaultTeamSize: 2,
+    supportsBestOf: false,
+    defaultBestOf: 1,
+    supportsCustomRacePoints: false,
+    requiresNetworkIds: false,
+    onlineStatus: OnlineCompatibilityStatus.LOCAL_OR_LAN_ONLY,
+    onlineStatusLabelAr: 'لعب محلي / مباشر (دون اشتراط معرفات ElysiumNet أو XeMoNet)',
+    compatibilityNoteAr:
+      'بطولات PES 13 تعمل بنظام بطولات كرة القدم الكامل دون الحاجة لإدخال أو عرض معرفات ElysiumNet أو XeMoNet.'
   },
   {
     id: 'JUMP FORCE',

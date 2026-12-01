@@ -8,7 +8,8 @@ import {
   PLAY_MODE_META,
   RACE_STAGE_META,
   TOURNAMENT_FORMAT_META,
-  TOURNAMENT_STATUS_META
+  TOURNAMENT_STATUS_META,
+  isPes13Tournament
 } from './constants.js';
 
 const ARABIC_GROUP_LETTERS = [
@@ -683,8 +684,11 @@ export function buildExportData(state) {
   }
   lines.push('');
 
+  const isPes13 = isPes13Tournament(t?.gameTitle);
+  const formatPlayerIdSuffix = (player) => (!isPes13 && player?.elysiumNetId ? ` (${player.elysiumNetId})` : '');
+
   if (resolvedChampion) {
-    lines.push(`🥇 بطل البطولة: ${resolvedChampion.name} (${resolvedChampion.elysiumNetId})`);
+    lines.push(`🥇 بطل البطولة: ${resolvedChampion.name}${formatPlayerIdSuffix(resolvedChampion)}`);
     if (resolvedChampion.clubName) lines.push(`   الفريق / النادي: ${resolvedChampion.clubName}`);
     if (isRacing && racingStandings.length >= 2) {
       const podium = racingStandings.filter((r) => r.player.id !== resolvedChampion.id);
@@ -694,11 +698,11 @@ export function buildExportData(state) {
       if (finalMatch?.isCompleted && finalMatch.winnerId) {
         const runnerUpId = finalMatch.winnerId === finalMatch.player1Id ? finalMatch.player2Id : finalMatch.player1Id;
         const runnerUp = runnerUpId ? playersById.get(runnerUpId) : null;
-        if (runnerUp) lines.push(`🥈 الوصيف: ${runnerUp.name} (${runnerUp.elysiumNetId})`);
+        if (runnerUp) lines.push(`🥈 الوصيف: ${runnerUp.name}${formatPlayerIdSuffix(runnerUp)}`);
       }
       if (thirdPlaceMatch?.isCompleted && thirdPlaceMatch.winnerId) {
         const thirdPlayer = playersById.get(thirdPlaceMatch.winnerId);
-        if (thirdPlayer) lines.push(`🥉 المركز الثالث: ${thirdPlayer.name} (${thirdPlayer.elysiumNetId})`);
+        if (thirdPlayer) lines.push(`🥉 المركز الثالث: ${thirdPlayer.name}${formatPlayerIdSuffix(thirdPlayer)}`);
       }
     }
     lines.push('');
@@ -791,7 +795,7 @@ export function buildExportData(state) {
   social.push('🎮 CP4 ARENA • COMMUNITY PS4 & GAMING ONLINE');
   social.push('');
   if (resolvedChampion) {
-    social.push(`👑 البطل المتوج: ${resolvedChampion.name} (${resolvedChampion.elysiumNetId})`);
+    social.push(`👑 البطل المتوج: ${resolvedChampion.name}${formatPlayerIdSuffix(resolvedChampion)}`);
   } else if (isRacing) {
     const completedRaces = races.filter((r) => r.isCompleted).length;
     social.push(`🏎️ الحالة: ${TOURNAMENT_STATUS_META[t?.status]?.labelAr ?? 'جارية'} (${completedRaces}/${races.length} سباق)`);
@@ -824,7 +828,7 @@ export function buildExportData(state) {
   }
   social.push('');
   const gameTag = gameTitle.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Gaming';
-  social.push(`#CP4_ARENA #${gameTag} #ElysiumNet`);
+  social.push(isPes13 ? `#CP4_ARENA #${gameTag}` : `#CP4_ARENA #${gameTag} #ElysiumNet`);
 
   const rawSlug = (t?.name ?? 'cp4_arena').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 28);
   const fileName = rawSlug ? `${rawSlug}_results.txt` : 'cp4_arena_results.txt';
@@ -858,22 +862,30 @@ export function computeSeasonLeaderboard(db) {
 
   if (!approvedPlayers.length) return [];
 
+  const profileById = new Map(
+    db.prepare('SELECT id, elysium_net_id FROM player_profiles').all().map((pp) => [pp.id, pp])
+  );
   const playerById = new Map();
   const keyByPlayerId = new Map();
   const aggByKey = new Map();
 
   for (const p of approvedPlayers) {
     playerById.set(p.id, p);
-    const normKey = String(p.elysium_net_id || '').trim().toLowerCase();
-    if (!normKey) continue;
+    const linkedProfile = p.profile_id ? profileById.get(p.profile_id) : null;
+    const rowElysiumRaw = String(p.elysium_net_id || '').trim();
+    const profElysiumRaw = String(linkedProfile?.elysium_net_id || '').trim();
+    const effectiveElysiumRaw = rowElysiumRaw || profElysiumRaw;
+    const normKey =
+      effectiveElysiumRaw.toLowerCase() || (p.profile_id ? `profile:${p.profile_id}` : `player:${p.id}`);
     keyByPlayerId.set(p.id, normKey);
 
     let entry = aggByKey.get(normKey);
     if (!entry) {
       entry = {
         elysiumKey: normKey,
+        profileId: p.profile_id ?? null,
         name: p.name,
-        elysiumNetId: p.elysium_net_id,
+        elysiumNetId: effectiveElysiumRaw,
         avatarUrl: p.avatar_url ?? null,
         clubName: p.club_name ?? '',
         level: p.level,
@@ -894,7 +906,8 @@ export function computeSeasonLeaderboard(db) {
     } else {
       // Keep freshest identity metadata
       entry.name = p.name;
-      entry.elysiumNetId = p.elysium_net_id;
+      if (p.profile_id && !entry.profileId) entry.profileId = p.profile_id;
+      if (effectiveElysiumRaw) entry.elysiumNetId = effectiveElysiumRaw;
       if (p.avatar_url) entry.avatarUrl = p.avatar_url;
       if (p.club_name) entry.clubName = p.club_name;
       entry.level = p.level;
@@ -1016,6 +1029,7 @@ export function computeSeasonLeaderboard(db) {
     return {
       rank: 0,
       elysiumKey: e.elysiumKey,
+      profileId: e.profileId ?? null,
       displayName: e.name,
       elysiumNetId: e.elysiumNetId,
       avatarUrl: e.avatarUrl,
@@ -1114,7 +1128,7 @@ export function buildHallOfFame(db) {
         totalMatches: races.length > 0 ? races.length : matches.length,
         totalGoals,
         championName: champion.name,
-        championElysiumNetId: champion.elysiumNetId,
+        championElysiumNetId: isPes13Tournament(t.game_title) ? '' : champion.elysiumNetId,
         championAvatarUrl: champion.avatarUrl,
         runnerUpName: runnerUp?.name ?? null,
         thirdPlaceName: thirdPlace?.name ?? null

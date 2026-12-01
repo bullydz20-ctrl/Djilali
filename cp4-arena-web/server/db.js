@@ -127,7 +127,8 @@ export function openDatabase(customPath) {
     );
 
     CREATE UNIQUE INDEX IF NOT EXISTS idx_players_elysium_unique
-      ON players(tournament_id, LOWER(elysium_net_id));
+      ON players(tournament_id, LOWER(elysium_net_id))
+      WHERE TRIM(elysium_net_id) != '';
 
     CREATE TABLE IF NOT EXISTS matches (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -317,6 +318,18 @@ function ensureSchemaMigrations(db) {
   ensureColumn(db, 'players', 'profile_id', 'profile_id INTEGER');
   ensureColumn(db, 'players', 'xemonet_id', "xemonet_id TEXT NOT NULL DEFAULT ''");
   db.exec('CREATE INDEX IF NOT EXISTS idx_players_profile_id ON players(profile_id)');
+
+  const elysiumIdx = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_players_elysium_unique'")
+    .get();
+  if (!elysiumIdx || !String(elysiumIdx.sql || '').toUpperCase().includes('WHERE')) {
+    db.exec(`
+      DROP INDEX IF EXISTS idx_players_elysium_unique;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_players_elysium_unique
+        ON players(tournament_id, LOWER(elysium_net_id))
+        WHERE TRIM(elysium_net_id) != '';
+    `);
+  }
 
   db.exec('BEGIN IMMEDIATE');
   try {

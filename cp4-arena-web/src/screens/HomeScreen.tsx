@@ -34,7 +34,8 @@ import {
   STAGE_LABELS,
   STATUS_LABELS,
   TIE_RULE_LABELS,
-  adminHasPermission
+  adminHasPermission,
+  isPes13Game
 } from '../types';
 import type { ArenaState, Match, MatchReminder, Player, PlayerProfile, RaceEntry, RaceStage } from '../types';
 
@@ -243,6 +244,7 @@ export function HomeScreen({
   }
 
   const unit = t.scoreUnitLabel || 'نقطة';
+  const hideNetworkIds = isPes13Game(t.gameTitle);
   const statusColor =
     t.status === 'REGISTRATION_OPEN'
       ? 'var(--emerald-win)'
@@ -427,7 +429,7 @@ export function HomeScreen({
                     </span>
                   </span>
                 </div>
-              ) : discordProfile && discordProfile.elysiumNetId?.trim() && onDirectRegisterSaved ? (
+              ) : discordProfile && (hideNetworkIds || discordProfile.elysiumNetId?.trim()) && onDirectRegisterSaved ? (
                 <>
                   <button
                     type="button"
@@ -535,6 +537,7 @@ export function HomeScreen({
           info={nextMatchInfo}
           bestOf={t.bestOf}
           allMatchesCount={state.allMatches.length}
+          hideNetworkIds={hideNetworkIds}
           reminder={nextMatchInfo.match ? remindersByMatchId.get(nextMatchInfo.match.id) ?? null : null}
           onOpenReminder={onOpenReminder}
           onToggleCheckIn={onToggleCheckIn}
@@ -572,9 +575,11 @@ export function HomeScreen({
                 بطل البطولة المتوّج
               </div>
               <div style={{ fontSize: '1.2rem', fontWeight: 800 }}>{state.championPlayer.name}</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--cyber-sky)' }}>
-                ElysiumNet/ XeMoNat: {state.championPlayer.elysiumNetId}
-              </div>
+              {!hideNetworkIds && state.championPlayer.elysiumNetId && (
+                <div style={{ fontSize: '0.8rem', color: 'var(--cyber-sky)' }}>
+                  ElysiumNet/ XeMoNat: {state.championPlayer.elysiumNetId}
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <button
@@ -785,6 +790,7 @@ export function HomeScreen({
               playersById={playersById}
               canEdit={canEditScores}
               scoreUnitLabel={unit}
+              hideNetworkIds={hideNetworkIds}
               remindersByMatchId={remindersByMatchId}
               onQuickUpdateGoals={onQuickUpdateGoals}
               onOpenDetailedEditor={onEditMatch}
@@ -813,7 +819,7 @@ export function HomeScreen({
           <div className="stack-col" style={{ gap: 7 }}>
             {state.seasonLeaderboard.slice(0, 8).map((entry) => (
               <div
-                key={entry.elysiumNetId}
+                key={entry.elysiumKey || entry.elysiumNetId || entry.displayName}
                 className="arena-subcard"
                 style={{
                   display: 'flex',
@@ -1175,6 +1181,7 @@ export function NextMatchSpotlightCard({
   info,
   bestOf,
   allMatchesCount,
+  hideNetworkIds = false,
   reminder,
   onOpenReminder,
   onToggleCheckIn,
@@ -1183,6 +1190,7 @@ export function NextMatchSpotlightCard({
   info: PlayerNextMatchInfo;
   bestOf: number;
   allMatchesCount: number;
+  hideNetworkIds?: boolean;
   reminder: MatchReminder | null;
   onOpenReminder?: (m: Match) => void;
   onToggleCheckIn?: (m: Match, slot: 1 | 2) => void;
@@ -1218,7 +1226,9 @@ export function NextMatchSpotlightCard({
           <span>مباراتك القادمة</span>
         </div>
         <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          أنت مسجل في البطولة ({myPlayer.status === 'APPROVED' ? 'مشارك معتمد' : 'بانتظار اعتماد المشرف'}). ستظهر تفاصيل خصمك ومعرّفه في ElysiumNet / XeMoNet هنا فور إجراء القرعة.
+          {hideNetworkIds
+            ? `أنت مسجل في البطولة (${myPlayer.status === 'APPROVED' ? 'مشارك معتمد' : 'بانتظار اعتماد المشرف'}). ستظهر تفاصيل خصمك هنا فور إجراء القرعة.`
+            : `أنت مسجل في البطولة (${myPlayer.status === 'APPROVED' ? 'مشارك معتمد' : 'بانتظار اعتماد المشرف'}). ستظهر تفاصيل خصمك ومعرّفه في ElysiumNet / XeMoNet هنا فور إجراء القرعة.`}
         </div>
       </div>
     );
@@ -1343,93 +1353,95 @@ export function NextMatchSpotlightCard({
           </div>
 
           {/* Opponent ElysiumNet & XeMoNet IDs */}
-          <div className="grid-2">
-            <div
-              className="arena-subcard"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                borderColor: 'rgba(56, 189, 248, 0.4)'
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                  معرف ElysiumNet
+          {!hideNetworkIds && (
+            <div className="grid-2">
+              <div
+                className="arena-subcard"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  borderColor: 'rgba(56, 189, 248, 0.4)'
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    معرف ElysiumNet
+                  </div>
+                  <div
+                    className="score-num"
+                    data-testid="next_match_opponent_elysium"
+                    style={{
+                      fontSize: '0.94rem',
+                      color: 'var(--cyber-sky)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {opponent.elysiumNetId || 'غير محدد'}
+                  </div>
                 </div>
-                <div
-                  className="score-num"
-                  data-testid="next_match_opponent_elysium"
-                  style={{
-                    fontSize: '0.94rem',
-                    color: 'var(--cyber-sky)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  {opponent.elysiumNetId || 'غير محدد'}
-                </div>
+                {opponent.elysiumNetId && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ minWidth: 34, minHeight: 34, padding: 6 }}
+                    onClick={() => copyId(opponent.elysiumNetId, 'ELY')}
+                    aria-label="نسخ معرف ElysiumNet"
+                    title="نسخ معرف ElysiumNet"
+                    data-testid="next_match_copy_elysium"
+                  >
+                    {copiedField === 'ELY' ? <Check size={14} color="var(--emerald-win)" /> : <Copy size={14} />}
+                  </button>
+                )}
               </div>
-              {opponent.elysiumNetId && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  style={{ minWidth: 34, minHeight: 34, padding: 6 }}
-                  onClick={() => copyId(opponent.elysiumNetId, 'ELY')}
-                  aria-label="نسخ معرف ElysiumNet"
-                  title="نسخ معرف ElysiumNet"
-                  data-testid="next_match_copy_elysium"
-                >
-                  {copiedField === 'ELY' ? <Check size={14} color="var(--emerald-win)" /> : <Copy size={14} />}
-                </button>
-              )}
-            </div>
 
-            <div
-              className="arena-subcard"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                borderColor: 'rgba(168, 85, 247, 0.38)'
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                  معرف XeMoNet
+              <div
+                className="arena-subcard"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  borderColor: 'rgba(168, 85, 247, 0.38)'
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    معرف XeMoNet
+                  </div>
+                  <div
+                    className="score-num"
+                    data-testid="next_match_opponent_xemonet"
+                    style={{
+                      fontSize: '0.94rem',
+                      color: opponent.xeMoNetId ? '#E9D5FF' : 'var(--text-muted)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {opponent.xeMoNetId || 'غير محدد'}
+                  </div>
                 </div>
-                <div
-                  className="score-num"
-                  data-testid="next_match_opponent_xemonet"
-                  style={{
-                    fontSize: '0.94rem',
-                    color: opponent.xeMoNetId ? '#E9D5FF' : 'var(--text-muted)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  {opponent.xeMoNetId || 'غير محدد'}
-                </div>
+                {opponent.xeMoNetId && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ minWidth: 34, minHeight: 34, padding: 6 }}
+                    onClick={() => copyId(opponent.xeMoNetId!, 'XEMO')}
+                    aria-label="نسخ معرف XeMoNet"
+                    title="نسخ معرف XeMoNet"
+                    data-testid="next_match_copy_xemonet"
+                  >
+                    {copiedField === 'XEMO' ? <Check size={14} color="var(--emerald-win)" /> : <Copy size={14} />}
+                  </button>
+                )}
               </div>
-              {opponent.xeMoNetId && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  style={{ minWidth: 34, minHeight: 34, padding: 6 }}
-                  onClick={() => copyId(opponent.xeMoNetId!, 'XEMO')}
-                  aria-label="نسخ معرف XeMoNet"
-                  title="نسخ معرف XeMoNet"
-                  data-testid="next_match_copy_xemonet"
-                >
-                  {copiedField === 'XEMO' ? <Check size={14} color="var(--emerald-win)" /> : <Copy size={14} />}
-                </button>
-              )}
             </div>
-          </div>
+          )}
 
           {(onToggleCheckIn || onOpenReminder) && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

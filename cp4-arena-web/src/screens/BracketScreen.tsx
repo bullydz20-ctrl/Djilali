@@ -11,7 +11,7 @@ import {
 import type { BracketRenderModel, BracketViewMode, BracketWingSide } from '../components/BracketEsportsVisuals';
 import { EmptyStatePanel, PlayerAvatar } from '../components/PlayerAvatar';
 import { isRacingFormat } from '../components/RacingSection';
-import { STAGE_LABELS, adminHasPermission } from '../types';
+import { STAGE_LABELS, adminHasPermission, isPes13Game } from '../types';
 import type { ArenaState, Match, MatchStage, Player } from '../types';
 
 const KNOCKOUT_STAGES: MatchStage[] = [
@@ -429,6 +429,7 @@ export function BracketScreen({
           match={winnerDialogMatch}
           p1={playersById.get(winnerDialogMatch.player1Id)!}
           p2={playersById.get(winnerDialogMatch.player2Id)!}
+          hideNetworkIds={isPes13Game(state.tournament?.gameTitle)}
           onClose={() => setWinnerDialogMatch(null)}
           onPickWinner={async (wId) => {
             await onSelectWinner(winnerDialogMatch.id, wId);
@@ -1358,6 +1359,7 @@ function WinnerDialog({
   match,
   p1,
   p2,
+  hideNetworkIds = false,
   onClose,
   onPickWinner,
   onOpenScoreEditor
@@ -1365,6 +1367,7 @@ function WinnerDialog({
   match: Match;
   p1: Player;
   p2: Player;
+  hideNetworkIds?: boolean;
   onClose: () => void;
   onPickWinner: (id: number | null) => Promise<void>;
   onOpenScoreEditor: () => void;
@@ -1410,7 +1413,9 @@ function WinnerDialog({
                   <div style={{ fontWeight: 700, color: isCurrent ? 'var(--championship-gold)' : 'var(--text-primary)' }}>
                     {player.name}
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{player.elysiumNetId}</div>
+                  {!hideNetworkIds && player.elysiumNetId && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{player.elysiumNetId}</div>
+                  )}
                 </div>
               </div>
               <span

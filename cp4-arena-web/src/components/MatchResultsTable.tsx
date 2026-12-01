@@ -33,6 +33,7 @@ interface MatchResultsTableProps {
   title?: string;
   showFilters?: boolean;
   maxVisibleRows?: number;
+  hideNetworkIds?: boolean;
 }
 
 export function MatchResultsTable({
@@ -49,7 +50,8 @@ export function MatchResultsTable({
   onOpenDispute,
   title = 'جدول نتائج المباريات الحالية',
   showFilters = true,
-  maxVisibleRows
+  maxVisibleRows,
+  hideNetworkIds = false
 }: MatchResultsTableProps) {
   const [filter, setFilter] = useState<FilterMode>('ALL');
 
@@ -138,6 +140,7 @@ export function MatchResultsTable({
               onToggleCheckIn={onToggleCheckIn}
               onVotePrediction={onVotePrediction}
               onOpenDispute={onOpenDispute}
+              hideNetworkIds={hideNetworkIds}
             />
           ))}
         </div>
@@ -157,7 +160,8 @@ function MatchRow({
   onOpenReminder,
   onToggleCheckIn,
   onVotePrediction,
-  onOpenDispute
+  onOpenDispute,
+  hideNetworkIds = false
 }: {
   match: Match;
   player1: Player | null;
@@ -170,6 +174,7 @@ function MatchRow({
   onToggleCheckIn?: (match: Match, playerSlot: 1 | 2) => void;
   onVotePrediction?: (match: Match, pickedSlot: 1 | 2) => void;
   onOpenDispute?: (match: Match) => void;
+  hideNetworkIds?: boolean;
 }) {
   const [draftP1, setDraftP1] = useState<number | null>(match.leg1Score1);
   const [draftP2, setDraftP2] = useState<number | null>(match.leg1Score2);
@@ -368,7 +373,7 @@ function MatchRow({
             >
               {player1?.name || 'بانتظار المتأهل'}
             </div>
-            {player1 && (
+            {!hideNetworkIds && player1?.elysiumNetId && (
               <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {player1.elysiumNetId}
               </div>
@@ -413,7 +418,7 @@ function MatchRow({
             >
               {player2?.name || 'بانتظار المتأهل'}
             </div>
-            {player2 && (
+            {!hideNetworkIds && player2?.elysiumNetId && (
               <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {player2.elysiumNetId}
               </div>

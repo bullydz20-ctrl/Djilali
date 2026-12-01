@@ -140,6 +140,13 @@ export function AdminTournamentSettingsTab({
     setScoreUnitLabel(item.scoreUnitLabel);
     setTargetGoalsRule(item.defaultRule);
     setMatchDuration(String(item.defaultDuration));
+    if (item.requiresNetworkIds === false) {
+      if (!description.trim() || description.includes('ElysiumNet')) {
+        setDescription('البطولة الرسمية لمجتمع Discord للعبة PES 13 على منصة CP4 ARENA.');
+      }
+    } else if (description.includes('PES 13')) {
+      setDescription('البطولة الرسمية لمجتمع Discord لألعاب PS4 عبر شبكة ElysiumNet.');
+    }
     if (!item.supportedFormats.includes(format)) {
       setFormat(item.defaultFormat);
     }

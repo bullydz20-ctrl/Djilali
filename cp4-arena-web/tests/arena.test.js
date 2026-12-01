@@ -107,6 +107,7 @@ test('CP4 ARENA full end-to-end backend, security, multi-game, draw, bracket, an
     const catalogIds = initState.json.gameCatalog.map((g) => g.id);
     assert.deepEqual(catalogIds, [
       'FIFA 22',
+      'PES 13',
       'JUMP FORCE',
       'Tekken 7',
       'Mortal Kombat 11',
@@ -1276,7 +1277,7 @@ test('Features 1, 3, 4: Season leaderboard, Hall of Fame, Check-in, Predictions,
   }
 });
 
-test('Approved 7-game catalog, dynamic rules (Best-of, Teams, Racing custom points & finals), online compatibility, and legacy preservation', async () => {
+test('Approved 8-game catalog, dynamic rules (Best-of, Teams, Racing custom points & finals), online compatibility, and legacy preservation', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp4-games-racing-'));
   const srv = await startServer({
     dbPath: path.join(tmpDir, 'games.db'),
@@ -1291,11 +1292,12 @@ test('Approved 7-game catalog, dynamic rules (Best-of, Teams, Racing custom poin
     assert.equal(setup.status, 201);
     const token = setup.json.token;
 
-    // Verify online compatibility metadata for all 7 approved games
+    // Verify online compatibility metadata for all 8 approved games
     const state0 = await api(srv.baseUrl, '/api/state', { token });
     const byId = new Map(state0.json.gameCatalog.map((g) => [g.id, g]));
-    assert.equal(byId.size, 7);
+    assert.equal(byId.size, 8);
     assert.equal(byId.get('FIFA 22').onlineStatus, 'LOCAL_OR_LAN_ONLY');
+    assert.equal(byId.get('PES 13').onlineStatus, 'LOCAL_OR_LAN_ONLY');
     assert.equal(byId.get('JUMP FORCE').onlineStatus, 'LOCAL_OR_LAN_ONLY');
     assert.equal(byId.get('DriveClub').onlineStatus, 'LOCAL_OR_LAN_ONLY');
     assert.equal(byId.get('Tekken 7').onlineStatus, 'VERIFY_REQUIRED');

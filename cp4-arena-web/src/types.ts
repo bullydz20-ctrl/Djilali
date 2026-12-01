@@ -295,6 +295,7 @@ export interface GameCatalogItem {
   supportsBestOf: boolean;
   defaultBestOf: 1 | 3 | 5;
   supportsCustomRacePoints: boolean;
+  requiresNetworkIds?: boolean;
   onlineStatus: OnlineCompatibilityStatus;
   onlineStatusLabelAr: string;
   compatibilityNoteAr: string;
@@ -303,6 +304,7 @@ export interface GameCatalogItem {
 export interface SeasonLeaderboardEntry {
   rank: number;
   elysiumKey: string;
+  profileId?: number | null;
   displayName: string;
   elysiumNetId: string;
   avatarUrl: string | null;
@@ -658,3 +660,9 @@ export function evaluatePinStrengthClient(pin: string): { code: string; label: s
   if (uniq >= 4) return { code: 'STRONG', label: 'قوي ومشفر' };
   return { code: 'GOOD', label: 'مقبول' };
 }
+
+export function isPes13Game(gameTitle?: string | null): boolean {
+  const normalized = String(gameTitle || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return normalized === 'pes 13' || normalized === 'pes13';
+}
+

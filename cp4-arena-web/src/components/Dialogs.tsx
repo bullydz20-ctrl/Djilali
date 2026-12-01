@@ -23,7 +23,7 @@ import {
   X
 } from 'lucide-react';
 import { uploadImageFileApi } from '../api';
-import { LEVEL_LABELS, RACE_STAGE_LABELS, STAGE_LABELS } from '../types';
+import { LEVEL_LABELS, RACE_STAGE_LABELS, STAGE_LABELS, isPes13Game } from '../types';
 import type {
   FriendlyMatch,
   Match,
@@ -90,19 +90,20 @@ export function RegisterPlayerModal({
 
   const effectiveName = discordProfile ? discordProfile.name : '';
   const effectiveAvatar = discordProfile ? (discordProfile.avatarUrl ?? null) : null;
+  const hideNetworkIds = isPes13Game(gameTitle);
   const savedElysium = (discordProfile?.elysiumNetId || '').trim();
   const savedXeMoNet = (discordProfile?.xeMoNetId || '').trim();
-  const canDirectRegisterSaved = Boolean(discordProfile && savedElysium && !existingRegistration);
+  const canDirectRegisterSaved = Boolean(discordProfile && (hideNetworkIds || savedElysium) && !existingRegistration);
 
   async function handleDirectSavedRegister() {
-    if (!discordProfile || !effectiveName || !savedElysium) return;
+    if (!discordProfile || !effectiveName || (!hideNetworkIds && !savedElysium)) return;
     setErr('');
     setSubmitting(true);
     try {
       await onSubmit({
         name: effectiveName,
-        elysiumNetId: savedElysium,
-        xeMoNetId: savedXeMoNet,
+        elysiumNetId: hideNetworkIds ? '' : savedElysium,
+        xeMoNetId: hideNetworkIds ? '' : savedXeMoNet,
         avatarUrl: effectiveAvatar,
         level: 'INTERMEDIATE',
         clubName: clubName.trim(),
@@ -117,14 +118,14 @@ export function RegisterPlayerModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!discordProfile || !effectiveName || !elysiumId.trim()) return;
+    if (!discordProfile || !effectiveName || (!hideNetworkIds && !elysiumId.trim())) return;
     setErr('');
     setSubmitting(true);
     try {
       await onSubmit({
         name: effectiveName,
-        elysiumNetId: elysiumId.trim(),
-        xeMoNetId: xeMoNetId.trim(),
+        elysiumNetId: hideNetworkIds ? '' : elysiumId.trim(),
+        xeMoNetId: hideNetworkIds ? '' : xeMoNetId.trim(),
         avatarUrl: effectiveAvatar,
         level,
         clubName: clubName.trim(),
@@ -237,8 +238,13 @@ export function RegisterPlayerModal({
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 800 }}>{existingRegistration.name}</div>
                   <div className="score-num" style={{ fontSize: '0.76rem', color: 'var(--cyber-sky)' }}>
-                    {discordProfile.cp4Id} • ElysiumNet: {existingRegistration.elysiumNetId}
-                    {existingRegistration.xeMoNetId ? ` • XeMoNet: ${existingRegistration.xeMoNetId}` : ''}
+                    {discordProfile.cp4Id}
+                    {!hideNetworkIds && existingRegistration.elysiumNetId
+                      ? ` • ElysiumNet: ${existingRegistration.elysiumNetId}`
+                      : ''}
+                    {!hideNetworkIds && existingRegistration.xeMoNetId
+                      ? ` • XeMoNet: ${existingRegistration.xeMoNetId}`
+                      : ''}
                   </div>
                   <div style={{ fontSize: '0.76rem', color: 'var(--championship-gold)', marginTop: 2, fontWeight: 700 }}>
                     الحالة:{' '}
@@ -320,8 +326,9 @@ export function RegisterPlayerModal({
                     بياناتك المحفوظة جاهزة للتسجيل الفوري
                   </span>
                   <span className="score-num" style={{ fontSize: '0.74rem', color: 'var(--cyber-sky)' }}>
-                    {savedElysium}
-                    {savedXeMoNet ? ` • ${savedXeMoNet}` : ''}
+                    {hideNetworkIds
+                      ? discordProfile.cp4Id
+                      : `${savedElysium}${savedXeMoNet ? ` • ${savedXeMoNet}` : ''}`}
                   </span>
                 </div>
                 <button
@@ -338,27 +345,31 @@ export function RegisterPlayerModal({
               </div>
             )}
 
-            <div className="field-group">
-              <label className="field-label">معرف اللاعب في ElysiumNet / XeMoNet *</label>
-              <input
-                className="input"
-                value={elysiumId}
-                onChange={(e) => setElysiumId(e.target.value)}
-                placeholder="أدخل معرف ElysiumNet / XeMoNet الإلزامي"
-                required
-                data-testid="register_elysium_input"
-              />
-            </div>
+            {!hideNetworkIds && (
+              <>
+                <div className="field-group">
+                  <label className="field-label">معرف اللاعب في ElysiumNet / XeMoNet *</label>
+                  <input
+                    className="input"
+                    value={elysiumId}
+                    onChange={(e) => setElysiumId(e.target.value)}
+                    placeholder="أدخل معرف ElysiumNet / XeMoNet الإلزامي"
+                    required
+                    data-testid="register_elysium_input"
+                  />
+                </div>
 
-            <div className="field-group">
-              <label className="field-label">معرف XeMoNet إضافي (اختياري)</label>
-              <input
-                className="input"
-                value={xeMoNetId}
-                onChange={(e) => setXeMoNetId(e.target.value)}
-                placeholder="إذا كان لديك معرف مختلف على XeMoNet"
-              />
-            </div>
+                <div className="field-group">
+                  <label className="field-label">معرف XeMoNet إضافي (اختياري)</label>
+                  <input
+                    className="input"
+                    value={xeMoNetId}
+                    onChange={(e) => setXeMoNetId(e.target.value)}
+                    placeholder="إذا كان لديك معرف مختلف على XeMoNet"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="field-group">
               <label className="field-label">الفريق / الشخصية المفضلة (اختياري)</label>
@@ -395,7 +406,7 @@ export function RegisterPlayerModal({
                 type="submit"
                 className="btn btn-primary"
                 style={{ flex: 1 }}
-                disabled={submitting || !effectiveName || !elysiumId.trim()}
+                disabled={submitting || !effectiveName || (!hideNetworkIds && !elysiumId.trim())}
               >
                 {submitting ? 'جاري الإرسال...' : 'إرسال طلب التسجيل'}
               </button>
@@ -992,6 +1003,7 @@ export function PlayerProfileModal({
   unifiedStats = null,
   victims = [],
   friendlyMatches = [],
+  hideNetworkIds = false,
   onClose
 }: {
   player: Player;
@@ -1004,6 +1016,7 @@ export function PlayerProfileModal({
   unifiedStats?: PlayerUnifiedStats | null;
   victims?: PlayerVictimEntry[];
   friendlyMatches?: FriendlyMatch[];
+  hideNetworkIds?: boolean;
   onClose: () => void;
 }) {
   const playerMatches = matches.filter((m) => m.player1Id === player.id || m.player2Id === player.id);
@@ -1034,11 +1047,13 @@ export function PlayerProfileModal({
                   </span>
                 )}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--cyber-sky)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Shield size={13} />
-                <span>ElysiumNet: {player.elysiumNetId}</span>
-                {player.xeMoNetId && <span>• XeMoNet: {player.xeMoNetId}</span>}
-              </div>
+              {!hideNetworkIds && (player.elysiumNetId || player.xeMoNetId) && (
+                <div style={{ fontSize: '0.78rem', color: 'var(--cyber-sky)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <Shield size={13} />
+                  {player.elysiumNetId && <span>ElysiumNet: {player.elysiumNetId}</span>}
+                  {player.xeMoNetId && <span>• XeMoNet: {player.xeMoNetId}</span>}
+                </div>
+              )}
               <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 2 }}>
                 {LEVEL_LABELS[player.level].label} • OVR {player.ovrRating}
                 {player.clubName ? ` • ${player.clubName}` : ''}
@@ -1170,12 +1185,14 @@ export function DisputeMatchModal({
   match,
   player1,
   player2,
+  hideNetworkIds = false,
   onClose,
   onSubmit
 }: {
   match: Match;
   player1: Player | null;
   player2: Player | null;
+  hideNetworkIds?: boolean;
   onClose: () => void;
   onSubmit: (payload: { submittedBy: string; note: string; screenshotUrl?: string | null }) => Promise<void>;
 }) {
@@ -1236,7 +1253,7 @@ export function DisputeMatchModal({
             className="input"
             value={submittedBy}
             onChange={(e) => setSubmittedBy(e.target.value)}
-            placeholder="اسم اللاعب أو معرف ElysiumNet/ XeMoNat"
+            placeholder={hideNetworkIds ? 'اسم اللاعب' : 'اسم اللاعب أو معرف ElysiumNet/ XeMoNat'}
           />
         </div>
 

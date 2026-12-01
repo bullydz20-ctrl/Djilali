@@ -14,7 +14,8 @@ import {
   PlayerStatus,
   RaceStage,
   TournamentFormat,
-  TournamentStatus
+  TournamentStatus,
+  isPes13Tournament
 } from './constants.js';
 import {
   buildExportData,
@@ -187,18 +188,19 @@ function resolveTournamentGameRules(payload, fallbackCurrent = null) {
   };
 }
 
-function mapPlayer(row, { includeDiscordId = false } = {}) {
-  const xemo =
-    row.xemonet_id && String(row.xemonet_id).trim()
-      ? String(row.xemonet_id).trim()
-      : (row.profile_xemonet_id || '');
+function mapPlayer(row, { includeDiscordId = false, hideNetworkIds = false } = {}) {
+  const xemo = hideNetworkIds
+    ? ''
+    : row.xemonet_id && String(row.xemonet_id).trim()
+    ? String(row.xemonet_id).trim()
+    : (row.profile_xemonet_id || '');
   const mapped = {
     id: row.id,
     tournamentId: row.tournament_id,
     profileId: row.profile_id ?? null,
     cp4Id: row.profile_cp4_id ?? row.cp4_id ?? null,
     name: row.name,
-    elysiumNetId: row.elysium_net_id,
+    elysiumNetId: hideNetworkIds ? '' : (row.elysium_net_id || ''),
     xeMoNetId: xemo,
     avatarUrl: row.avatar_url ?? null,
     level: row.level,
@@ -1160,13 +1162,14 @@ export class ArenaService {
   fetchMappedPlayerById(playerId, includeDiscordId = false) {
     const row = this.db
       .prepare(`
-        SELECT p.*, pp.cp4_id AS profile_cp4_id, pp.discord_user_id AS profile_discord_user_id, pp.xemonet_id AS profile_xemonet_id
+        SELECT p.*, pp.cp4_id AS profile_cp4_id, pp.discord_user_id AS profile_discord_user_id, pp.xemonet_id AS profile_xemonet_id, t.game_title AS tournament_game_title
         FROM players p
         LEFT JOIN player_profiles pp ON pp.id = p.profile_id
+        LEFT JOIN tournaments t ON t.id = p.tournament_id
         WHERE p.id = ?
       `)
       .get(Number(playerId));
-    return row ? mapPlayer(row, { includeDiscordId }) : null;
+    return row ? mapPlayer(row, { includeDiscordId, hideNetworkIds: isPes13Tournament(row.tournament_game_title) }) : null;
   }
 
   resolveOrCreateProfileForPlayer({
@@ -1613,6 +1616,7 @@ export class ArenaService {
       tournament = tournaments[0] || null;
     }
 
+    const hideNetworkIds = isPes13Tournament(tournament?.gameTitle);
     const players = tournament
       ? this.db
           .prepare(`
@@ -1623,7 +1627,7 @@ export class ArenaService {
             ORDER BY p.registered_at ASC, p.id ASC
           `)
           .all(tournament.id)
-          .map((row) => mapPlayer(row, { includeDiscordId: canManagePlayers }))
+          .map((row) => mapPlayer(row, { includeDiscordId: canManagePlayers, hideNetworkIds }))
       : [];
     const groups = tournament
       ? this.db.prepare('SELECT * FROM tournament_groups WHERE tournament_id = ? ORDER BY display_order ASC').all(tournament.id).map(mapGroup)
@@ -2305,19 +2309,10 @@ export class ArenaService {
     }
 
     const cleanName = String(authProfileRow.name || '').trim();
-    const cleanElysium =
-      String(elysiumNetId || '').trim() || String(authProfileRow.elysium_net_id || '').trim();
-    const cleanXeMoNet = (
-      String(xeMoNetId || '').trim() || String(authProfileRow.xemonet_id || '').trim()
-    ).slice(0, 60);
+    if (!cleanName || cleanName.length > 50) {
+      return { ok: false, status: 400, error: 'اسم اللاعب غير صالح أو طويل جداً.' };
+    }
     const resolvedAvatarUrl = authProfileRow.avatar_url ?? (avatarUrl ? String(avatarUrl).trim() : null);
-
-    if (!cleanName || !cleanElysium) {
-      return { ok: false, status: 400, error: 'يرجى إدخال اسم اللاعب ومعرف ElysiumNet/ XeMoNat.' };
-    }
-    if (cleanName.length > 50 || cleanElysium.length > 50) {
-      return { ok: false, status: 400, error: 'الاسم أو معرف ElysiumNet/ XeMoNat طويل جداً.' };
-    }
 
     const safeLevel = Object.values(PlayerLevel).includes(level) ? level : PlayerLevel.INTERMEDIATE;
     const defaultOvr = PLAYER_LEVEL_META[safeLevel].defaultOvr;
@@ -2325,6 +2320,23 @@ export class ArenaService {
     const res = this.withTx(() => {
       const tournament = mapTournament(this.db.prepare('SELECT * FROM tournaments WHERE id = ?').get(Number(tournamentId)));
       if (!tournament) return { ok: false, status: 404, error: 'لا توجد بطولة نشطة حالياً.' };
+
+      const isPes13 = isPes13Tournament(tournament.gameTitle);
+      const cleanElysium = isPes13
+        ? ''
+        : String(elysiumNetId || '').trim() || String(authProfileRow.elysium_net_id || '').trim();
+      const cleanXeMoNet = isPes13
+        ? ''
+        : (String(xeMoNetId || '').trim() || String(authProfileRow.xemonet_id || '').trim()).slice(0, 60);
+
+      if (!isPes13) {
+        if (!cleanElysium) {
+          return { ok: false, status: 400, error: 'يرجى إدخال اسم اللاعب ومعرف ElysiumNet/ XeMoNat.' };
+        }
+        if (cleanElysium.length > 50) {
+          return { ok: false, status: 400, error: 'الاسم أو معرف ElysiumNet/ XeMoNat طويل جداً.' };
+        }
+      }
 
       const approvedCount = this.db
         .prepare('SELECT COUNT(*) AS c FROM players WHERE tournament_id = ? AND status = ?')
@@ -2338,11 +2350,13 @@ export class ArenaService {
         return { ok: false, status: 400, error: 'تم إغلاق التسجيل لاكتمال العدد المحدد أو بدء البطولة.' };
       }
 
-      const duplicate = this.db
-        .prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?)')
-        .get(tournament.id, cleanElysium);
-      if (duplicate) {
-        return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مسجل مسبقاً في هذه البطولة.' };
+      if (!isPes13) {
+        const duplicate = this.db
+          .prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?)')
+          .get(tournament.id, cleanElysium);
+        if (duplicate) {
+          return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مسجل مسبقاً في هذه البطولة.' };
+        }
       }
 
       const duplicateProfileEntry = this.db
@@ -2353,8 +2367,12 @@ export class ArenaService {
       }
 
       const now = Date.now();
-      const nextElysium = String(authProfileRow.elysium_net_id || '').trim() || cleanElysium;
-      const nextXeMoNet = String(authProfileRow.xemonet_id || '').trim() || cleanXeMoNet;
+      const nextElysium = isPes13
+        ? String(authProfileRow.elysium_net_id || '').trim()
+        : String(authProfileRow.elysium_net_id || '').trim() || cleanElysium;
+      const nextXeMoNet = isPes13
+        ? String(authProfileRow.xemonet_id || '').trim()
+        : String(authProfileRow.xemonet_id || '').trim() || cleanXeMoNet;
       const nextAvatar = authProfileRow.avatar_url || resolvedAvatarUrl || null;
       this.db
         .prepare('UPDATE player_profiles SET elysium_net_id = ?, xemonet_id = ?, avatar_url = ? WHERE id = ?')
@@ -2395,8 +2413,9 @@ export class ArenaService {
           tournamentId: tournament.id,
           tournamentName: tournament.name,
           gameTitle: tournament.gameTitle,
-          elysiumNetId: player.elysiumNetId,
-          xeMoNetId: player.xeMoNetId || profileRow.xemonet_id || ''
+          hideNetworkIds: isPes13,
+          elysiumNetId: isPes13 ? '' : player.elysiumNetId,
+          xeMoNetId: isPes13 ? '' : (player.xeMoNetId || profileRow.xemonet_id || '')
         }
       };
     });
@@ -2441,6 +2460,7 @@ export class ArenaService {
       }
 
       const mappedWithDiscord = this.fetchMappedPlayerById(player.id, true);
+      const isPes13 = isPes13Tournament(tournament.gameTitle);
       return {
         ok: true,
         status: 200,
@@ -2455,8 +2475,9 @@ export class ArenaService {
           tournamentId: tournament.id,
           tournamentName: tournament.name,
           gameTitle: tournament.gameTitle,
-          elysiumNetId: mappedWithDiscord?.elysiumNetId ?? player.elysiumNetId,
-          xeMoNetId: mappedWithDiscord?.xeMoNetId ?? player.xeMoNetId ?? ''
+          hideNetworkIds: isPes13,
+          elysiumNetId: isPes13 ? '' : (mappedWithDiscord?.elysiumNetId ?? player.elysiumNetId),
+          xeMoNetId: isPes13 ? '' : (mappedWithDiscord?.xeMoNetId ?? player.xeMoNetId ?? '')
         }
       };
     });
@@ -2475,14 +2496,8 @@ export class ArenaService {
       : null;
 
     const cleanName = String(payload.name ?? requestedProfileRow?.name ?? '').trim();
-    const cleanElysium = String(payload.elysiumNetId ?? requestedProfileRow?.elysium_net_id ?? '').trim();
-    const cleanXeMoNet = String(payload.xeMoNetId ?? requestedProfileRow?.xemonet_id ?? '').trim().slice(0, 60);
-    if (!cleanName || !cleanElysium) {
-      return { ok: false, status: 400, error: 'يرجى إدخال اسم اللاعب ومعرف ElysiumNet/ XeMoNat.' };
-    }
-    if (cleanName.length > 50 || cleanElysium.length > 50) {
-      return { ok: false, status: 400, error: 'الاسم أو معرف ElysiumNet/ XeMoNat طويل جداً.' };
-    }
+    const rawElysium = String(payload.elysiumNetId ?? requestedProfileRow?.elysium_net_id ?? '').trim();
+    const rawXeMoNet = String(payload.xeMoNetId ?? requestedProfileRow?.xemonet_id ?? '').trim().slice(0, 60);
 
     const safeLevel = Object.values(PlayerLevel).includes(payload.level) ? payload.level : PlayerLevel.INTERMEDIATE;
     const ovrRating = Math.max(60, Math.min(99, Number(payload.ovrRating ?? PLAYER_LEVEL_META[safeLevel].defaultOvr) || 81));
@@ -2497,11 +2512,39 @@ export class ArenaService {
       const tournament = mapTournament(this.db.prepare('SELECT * FROM tournaments WHERE id = ?').get(Number(tournamentId)));
       if (!tournament) return { ok: false, status: 404, error: 'البطولة غير موجودة.' };
 
-      const duplicate = this.db
-        .prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?)')
-        .get(tournament.id, cleanElysium);
-      if (duplicate) {
-        return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مسجل مسبقاً في هذه البطولة.' };
+      const isPes13 = isPes13Tournament(tournament.gameTitle);
+      const cleanElysium = isPes13 ? '' : rawElysium;
+      const cleanXeMoNet = isPes13 ? '' : rawXeMoNet;
+
+      if (!cleanName || (!isPes13 && !cleanElysium)) {
+        return {
+          ok: false,
+          status: 400,
+          error: isPes13 ? 'يرجى إدخال اسم اللاعب.' : 'يرجى إدخال اسم اللاعب ومعرف ElysiumNet/ XeMoNat.'
+        };
+      }
+      if (cleanName.length > 50 || cleanElysium.length > 50) {
+        return {
+          ok: false,
+          status: 400,
+          error: isPes13 ? 'اسم اللاعب طويل جداً.' : 'الاسم أو معرف ElysiumNet/ XeMoNat طويل جداً.'
+        };
+      }
+
+      if (!isPes13) {
+        const duplicate = this.db
+          .prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?)')
+          .get(tournament.id, cleanElysium);
+        if (duplicate) {
+          return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مسجل مسبقاً في هذه البطولة.' };
+        }
+      } else if (requestedProfileRow) {
+        const duplicateProfile = this.db
+          .prepare('SELECT id FROM players WHERE tournament_id = ? AND profile_id = ?')
+          .get(tournament.id, requestedProfileRow.id);
+        if (duplicateProfile) {
+          return { ok: false, status: 409, error: 'هذا اللاعب مسجل مسبقاً في هذه البطولة.' };
+        }
       }
 
       const approvedCount = this.db
@@ -2580,6 +2623,7 @@ export class ArenaService {
       const tournament = mapTournament(this.db.prepare('SELECT * FROM tournaments WHERE id = ?').get(Number(tournamentId)));
       if (!tournament) return { ok: false, status: 404, error: 'البطولة غير موجودة.' };
 
+      const isPes13 = isPes13Tournament(tournament.gameTitle);
       let approvedCount = this.db
         .prepare('SELECT COUNT(*) AS c FROM players WHERE tournament_id = ? AND status = ?')
         .get(tournament.id, PlayerStatus.APPROVED).c;
@@ -2590,7 +2634,9 @@ export class ArenaService {
           ovr_rating, club_name, status, group_id, seed_order, registered_at
         ) VALUES (?, ?, ?, ?, '', NULL, ?, ?, ?, ?, NULL, 0, ?)
       `);
-      const dupStmt = this.db.prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?)');
+      const dupStmt = isPes13
+        ? this.db.prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(name) = LOWER(?)')
+        : this.db.prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?)');
 
       let importedCount = 0;
       let skippedCount = 0;
@@ -2604,13 +2650,13 @@ export class ArenaService {
           : line.split(',').map((s) => s.trim());
 
         const pName = (parts[0] || '').slice(0, 50);
-        const pElysium = (parts[1] || parts[0] || '').slice(0, 50);
-        const pClub = (parts[2] || '').slice(0, 50);
-        if (!pName || !pElysium) {
+        const pElysium = isPes13 ? '' : (parts[1] || parts[0] || '').slice(0, 50);
+        const pClub = isPes13 ? (parts[1] || parts[2] || '').slice(0, 50) : (parts[2] || '').slice(0, 50);
+        if (!pName || (!isPes13 && !pElysium)) {
           skippedCount += 1;
           continue;
         }
-        if (dupStmt.get(tournament.id, pElysium)) {
+        if (dupStmt.get(tournament.id, isPes13 ? pName : pElysium)) {
           skippedCount += 1;
           continue;
         }
@@ -2673,19 +2719,31 @@ export class ArenaService {
     const existing = this.db.prepare('SELECT * FROM players WHERE id = ?').get(Number(playerId));
     if (!existing) return { ok: false, status: 404, error: 'اللاعب غير موجود.' };
 
+    const tournament = mapTournament(this.db.prepare('SELECT * FROM tournaments WHERE id = ?').get(existing.tournament_id));
+    const isPes13 = isPes13Tournament(tournament?.gameTitle);
+
     const name = String(payload.name ?? existing.name).trim();
-    const elysiumNetId = String(payload.elysiumNetId ?? existing.elysium_net_id).trim();
-    const xeMoNetId =
-      payload.xeMoNetId !== undefined ? String(payload.xeMoNetId || '').trim().slice(0, 60) : (existing.xemonet_id || '');
-    if (!name || !elysiumNetId) {
-      return { ok: false, status: 400, error: 'الاسم ومعرف ElysiumNet/ XeMoNat مطلوبان.' };
+    const elysiumNetId = isPes13 ? '' : String(payload.elysiumNetId ?? existing.elysium_net_id).trim();
+    const xeMoNetId = isPes13
+      ? ''
+      : payload.xeMoNetId !== undefined
+      ? String(payload.xeMoNetId || '').trim().slice(0, 60)
+      : (existing.xemonet_id || '');
+    if (!name || (!isPes13 && !elysiumNetId)) {
+      return {
+        ok: false,
+        status: 400,
+        error: isPes13 ? 'اسم اللاعب مطلوب.' : 'الاسم ومعرف ElysiumNet/ XeMoNat مطلوبان.'
+      };
     }
 
-    const duplicate = this.db
-      .prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?) AND id != ?')
-      .get(existing.tournament_id, elysiumNetId, existing.id);
-    if (duplicate) {
-      return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مستخدم بالفعل للاعب آخر.' };
+    if (!isPes13) {
+      const duplicate = this.db
+        .prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?) AND id != ?')
+        .get(existing.tournament_id, elysiumNetId, existing.id);
+      if (duplicate) {
+        return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مستخدم بالفعل للاعب آخر.' };
+      }
     }
 
     const level = Object.values(PlayerLevel).includes(payload.level) ? payload.level : existing.level;

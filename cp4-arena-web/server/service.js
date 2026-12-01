@@ -1514,111 +1514,6 @@ export class ArenaService {
     };
   }
 
-  claimVerifiedLegacyProfile(currentProfileId, { cp4Id, elysiumNetId } = {}) {
-    const cleanCp4Id = String(cp4Id || '').trim().toUpperCase();
-    const cleanElysium = String(elysiumNetId || '').trim();
-    if (!cleanCp4Id || !cleanElysium) {
-      return {
-        ok: false,
-        status: 400,
-        code: 'VERIFICATION_REQUIRED',
-        error: 'يرجى إدخال رقم CP4 ومعرف ElysiumNet للتحقق من ملكية الملف القديم.'
-      };
-    }
-
-    const res = this.withTx(() => {
-      const currentProfile = this.db.prepare('SELECT * FROM player_profiles WHERE id = ?').get(Number(currentProfileId));
-      if (!currentProfile || !currentProfile.discord_user_id) {
-        return { ok: false, status: 401, error: 'يجب تسجيل الدخول عبر Discord أولاً.' };
-      }
-
-      const legacyProfile = this.db
-        .prepare('SELECT * FROM player_profiles WHERE UPPER(cp4_id) = ?')
-        .get(cleanCp4Id);
-      if (!legacyProfile) {
-        return { ok: false, status: 404, code: 'LEGACY_PROFILE_NOT_FOUND', error: 'لم يتم العثور على ملف قديم بهذا المعرف.' };
-      }
-
-      if (legacyProfile.id === currentProfile.id) {
-        return {
-          ok: true,
-          status: 200,
-          profile: this.getPlayerProfileById(currentProfile.id),
-          messageAr: `حسابك مرتبط بالفعل بالملف (${currentProfile.cp4_id}).`
-        };
-      }
-
-      if (legacyProfile.discord_user_id && legacyProfile.discord_user_id !== currentProfile.discord_user_id) {
-        return {
-          ok: false,
-          status: 409,
-          code: 'ALREADY_LINKED_TO_DISCORD',
-          error: 'هذا الملف مرتبط بالفعل بحساب Discord آخر. يرجى مراجعة المشرف.'
-        };
-      }
-
-      if (
-        !legacyProfile.elysium_net_id ||
-        legacyProfile.elysium_net_id.trim().toLowerCase() !== cleanElysium.toLowerCase()
-      ) {
-        return {
-          ok: false,
-          status: 403,
-          code: 'IDENTITY_VERIFICATION_FAILED',
-          error: 'تعذر التحقق من الهوية: معرف ElysiumNet لا يطابق الملف القديم المسجل.'
-        };
-      }
-
-      const duplicateTournamentConflict = this.db
-        .prepare(`
-          SELECT p1.tournament_id
-          FROM players p1
-          INNER JOIN players p2 ON p1.tournament_id = p2.tournament_id
-          WHERE p1.profile_id = ? AND p2.profile_id = ?
-          LIMIT 1
-        `)
-        .get(currentProfile.id, legacyProfile.id);
-      if (duplicateTournamentConflict) {
-        return {
-          ok: false,
-          status: 409,
-          code: 'TOURNAMENT_CONFLICT',
-          error: 'يوجد اشتراك مزدوج في نفس البطولة بين الملفين؛ يرجى تنفيذ الدمج عبر المشرف.'
-        };
-      }
-
-      const discordUserId = currentProfile.discord_user_id;
-      const mergedAvatar = legacyProfile.avatar_url || currentProfile.avatar_url || null;
-      const mergedXeMoNet = String(legacyProfile.xemonet_id || '').trim() || String(currentProfile.xemonet_id || '').trim();
-
-      this.db.prepare('UPDATE player_profiles SET discord_user_id = NULL WHERE id = ?').run(currentProfile.id);
-      this.db.prepare('UPDATE players SET profile_id = ? WHERE profile_id = ?').run(legacyProfile.id, currentProfile.id);
-      reassignFriendlyMatchProfiles(this.db, currentProfile.id, legacyProfile.id);
-      this.db
-        .prepare('UPDATE player_profiles SET discord_user_id = ?, avatar_url = ?, xemonet_id = ? WHERE id = ?')
-        .run(discordUserId, mergedAvatar, mergedXeMoNet, legacyProfile.id);
-      this.db.prepare('DELETE FROM player_profiles WHERE id = ?').run(currentProfile.id);
-      syncCp4ProfileSequence(this.db);
-
-      const claimed = this.getPlayerProfileById(legacyProfile.id);
-      this.logAudit(
-        { username: 'discord_oauth', displayName: claimed.name },
-        null,
-        'CLAIM_LEGACY_PROFILE',
-        `ربط ملف اللاعب القديم (${claimed.cp4Id}) بحساب Discord بعد التحقق من الهوية`
-      );
-      return {
-        ok: true,
-        status: 200,
-        profile: claimed,
-        messageAr: `تم التحقق وربط ملفك القديم (${claimed.cp4Id}) بحساب Discord مع الحفاظ على جميع البطولات والنتائج.`
-      };
-    });
-
-    if (res.ok) this.emitChange('player_profiles_merged');
-    return res;
-  }
-
   mergePlayerProfiles(rawToken, { sourceProfileId, targetProfileId, confirmIdentity = false } = {}) {
     const auth = this.requirePermission(rawToken, 'MANAGE_PLAYERS');
     if (!auth.ok) return auth;
@@ -2388,29 +2283,34 @@ export class ArenaService {
 
   registerPlayer({
     tournamentId,
-    name,
-    elysiumNetId,
+    elysiumNetId = '',
     xeMoNetId = '',
     avatarUrl = null,
     level = PlayerLevel.INTERMEDIATE,
     clubName = '',
-    authenticatedDiscordProfileId = null,
-    useDiscordIdentity = false
+    authenticatedDiscordProfileId = null
   }) {
-    const cleanElysium = String(elysiumNetId || '').trim();
-    const cleanXeMoNet = String(xeMoNetId || '').trim().slice(0, 60);
     const authProfileRow =
       authenticatedDiscordProfileId != null
         ? this.db.prepare('SELECT * FROM player_profiles WHERE id = ?').get(Number(authenticatedDiscordProfileId))
         : null;
 
-    const useVerifiedDiscord = Boolean(authProfileRow && (useDiscordIdentity || !String(name || '').trim()));
-    const cleanName = useVerifiedDiscord
-      ? String(authProfileRow.name || '').trim()
-      : String(name || '').trim();
-    const resolvedAvatarUrl = useVerifiedDiscord
-      ? (authProfileRow.avatar_url ?? (avatarUrl ? String(avatarUrl).trim() : null))
-      : (avatarUrl ? String(avatarUrl).trim() : null);
+    if (!authProfileRow || !authProfileRow.discord_user_id) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'DISCORD_AUTH_REQUIRED',
+        error: 'التسجيل في البطولات متاح عبر حساب Discord الموحد فقط. يرجى تسجيل الدخول عبر Discord أولاً.'
+      };
+    }
+
+    const cleanName = String(authProfileRow.name || '').trim();
+    const cleanElysium =
+      String(elysiumNetId || '').trim() || String(authProfileRow.elysium_net_id || '').trim();
+    const cleanXeMoNet = (
+      String(xeMoNetId || '').trim() || String(authProfileRow.xemonet_id || '').trim()
+    ).slice(0, 60);
+    const resolvedAvatarUrl = authProfileRow.avatar_url ?? (avatarUrl ? String(avatarUrl).trim() : null);
 
     if (!cleanName || !cleanElysium) {
       return { ok: false, status: 400, error: 'يرجى إدخال اسم اللاعب ومعرف ElysiumNet/ XeMoNat.' };
@@ -2445,33 +2345,21 @@ export class ArenaService {
         return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مسجل مسبقاً في هذه البطولة.' };
       }
 
-      if (authProfileRow) {
-        const duplicateProfileEntry = this.db
-          .prepare('SELECT id FROM players WHERE tournament_id = ? AND profile_id = ?')
-          .get(tournament.id, authProfileRow.id);
-        if (duplicateProfileEntry) {
-          return { ok: false, status: 409, error: 'حساب Discord الخاص بك مسجل مسبقاً في هذه البطولة.' };
-        }
+      const duplicateProfileEntry = this.db
+        .prepare('SELECT id FROM players WHERE tournament_id = ? AND profile_id = ?')
+        .get(tournament.id, authProfileRow.id);
+      if (duplicateProfileEntry) {
+        return { ok: false, status: 409, error: 'حساب Discord الخاص بك مسجل مسبقاً في هذه البطولة.' };
       }
 
       const now = Date.now();
-      const profileRow = authProfileRow
-        ? (() => {
-            const nextElysium = String(authProfileRow.elysium_net_id || '').trim() || cleanElysium;
-            const nextXeMoNet = String(authProfileRow.xemonet_id || '').trim() || cleanXeMoNet;
-            const nextAvatar = authProfileRow.avatar_url || resolvedAvatarUrl || null;
-            this.db
-              .prepare('UPDATE player_profiles SET elysium_net_id = ?, xemonet_id = ?, avatar_url = ? WHERE id = ?')
-              .run(nextElysium, nextXeMoNet, nextAvatar, authProfileRow.id);
-            return this.db.prepare('SELECT * FROM player_profiles WHERE id = ?').get(authProfileRow.id);
-          })()
-        : this.resolveOrCreateProfileForPlayer({
-            name: cleanName,
-            elysiumNetId: cleanElysium,
-            xeMoNetId: cleanXeMoNet,
-            avatarUrl: resolvedAvatarUrl,
-            now
-          });
+      const nextElysium = String(authProfileRow.elysium_net_id || '').trim() || cleanElysium;
+      const nextXeMoNet = String(authProfileRow.xemonet_id || '').trim() || cleanXeMoNet;
+      const nextAvatar = authProfileRow.avatar_url || resolvedAvatarUrl || null;
+      this.db
+        .prepare('UPDATE player_profiles SET elysium_net_id = ?, xemonet_id = ?, avatar_url = ? WHERE id = ?')
+        .run(nextElysium, nextXeMoNet, nextAvatar, authProfileRow.id);
+      const profileRow = this.db.prepare('SELECT * FROM player_profiles WHERE id = ?').get(authProfileRow.id);
 
       const info = this.db
         .prepare(`
@@ -2482,7 +2370,7 @@ export class ArenaService {
         `)
         .run(
           tournament.id,
-          profileRow?.id ?? null,
+          profileRow.id,
           cleanName,
           cleanElysium,
           cleanXeMoNet,
@@ -2494,21 +2382,21 @@ export class ArenaService {
           now
         );
 
-      const player = this.fetchMappedPlayerById(info.lastInsertRowid, Boolean(authProfileRow));
+      const player = this.fetchMappedPlayerById(info.lastInsertRowid, true);
       return {
         ok: true,
         status: 201,
         player,
         messageAr: 'تم إرسال طلب التسجيل بنجاح! بانتظار موافقة المشرف.',
         notificationMeta: {
-          discordUserId: profileRow?.discord_user_id ?? null,
+          discordUserId: profileRow.discord_user_id,
           name: player.name,
-          cp4Id: player.cp4Id ?? profileRow?.cp4_id ?? null,
+          cp4Id: player.cp4Id ?? profileRow.cp4_id ?? null,
           tournamentId: tournament.id,
           tournamentName: tournament.name,
           gameTitle: tournament.gameTitle,
           elysiumNetId: player.elysiumNetId,
-          xeMoNetId: player.xeMoNetId || profileRow?.xemonet_id || ''
+          xeMoNetId: player.xeMoNetId || profileRow.xemonet_id || ''
         }
       };
     });

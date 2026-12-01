@@ -42,3 +42,6 @@ services:
         sync: false
       - key: DISCORD_PUBLIC_CHANNEL_ID
         sync: false
+      - key: DISCORD_INVITE_URL
+        sync: false
+

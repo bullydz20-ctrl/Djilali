@@ -436,6 +436,46 @@ test('TopHeader Cases 9-11: Mobile/Desktop responsive CSS, non-overlapping tourn
     assert.ok(css.includes('.header-dropdown-menu'));
     assert.ok(css.includes('100vw - 24px'));
     assert.ok(css.includes('min-width:640px') || css.includes('min-width: 640px'));
+    assert.ok(css.includes('.header-invite-btn'));
+  } finally {
+    cleanup();
+  }
+});
+
+test('TopHeader Case 12: Prominent Discord Server Invite button renders for Guest, Member, and Admin when discordInviteUrl is set', async () => {
+  const { TopHeader, cleanup } = await loadCompiledTopHeader();
+  try {
+    const inviteUrl = 'https://discord.gg/cp4-official';
+
+    // Guest sees invite link without leaking CP4 IDs or Admin controls
+    const guestHtml = renderToStaticMarkup(
+      React.createElement(TopHeader, baseProps({ discordInviteUrl: inviteUrl, initialOpenMenu: 'GUEST' }))
+    );
+    assert.ok(guestHtml.includes('data-testid="header_discord_invite_btn"'));
+    assert.ok(guestHtml.includes(`href="${inviteUrl}"`));
+    assert.ok(guestHtml.includes('data-testid="guest_menu_discord_invite"'));
+    assert.equal(guestHtml.includes('CP4-'), false);
+    assert.equal(guestHtml.includes('data-testid="header_admin_btn"'), false);
+
+    // Member sees invite button in bar & account menu
+    const memberHtml = renderToStaticMarkup(
+      React.createElement(
+        TopHeader,
+        baseProps({
+          discordProfile: SAMPLE_DISCORD_PROFILE,
+          discordInviteUrl: inviteUrl,
+          initialOpenMenu: 'ACCOUNT'
+        })
+      )
+    );
+    assert.ok(memberHtml.includes('data-testid="header_discord_invite_btn"'));
+    assert.ok(memberHtml.includes('data-testid="account_menu_discord_invite"'));
+
+    // Absent when discordInviteUrl is null
+    const noInviteHtml = renderToStaticMarkup(
+      React.createElement(TopHeader, baseProps({ discordInviteUrl: null }))
+    );
+    assert.equal(noInviteHtml.includes('data-testid="header_discord_invite_btn"'), false);
   } finally {
     cleanup();
   }

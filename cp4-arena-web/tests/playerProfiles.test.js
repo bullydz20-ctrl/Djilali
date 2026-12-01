@@ -561,6 +561,18 @@ test('Discord OAuth session cookie, auto-filled tournament registration with man
     assert.equal(stateWithCookie.json.currentDiscordProfile?.name, 'أمين ديسكورد');
     assert.equal(stateWithCookie.json.currentDiscordProfile?.discordUserId, '555666777888999000');
 
+    // 3b. Unauthenticated /api/players/register is blocked (Discord-only registration)
+    const unauthReg = await api(srv.baseUrl, '/api/players/register', {
+      method: 'POST',
+      body: {
+        tournamentId: t1Id,
+        name: 'زائر بدون ديسكورد',
+        elysiumNetId: 'ELY-UNAUTH-1'
+      }
+    });
+    assert.equal(unauthReg.status, 401);
+    assert.equal(unauthReg.json.code, 'DISCORD_AUTH_REQUIRED');
+
     // 4. Registration via Discord session MUST still enforce mandatory ElysiumNet / XeMoNet ID
     const missingElysium = await api(srv.baseUrl, '/api/players/register', {
       method: 'POST',
@@ -622,18 +634,19 @@ test('Discord OAuth session cookie, auto-filled tournament registration with man
     const stateWithoutCookie = await api(srv.baseUrl, `/api/state?tournamentId=${t1Id}`);
     assert.equal(stateWithoutCookie.json.currentDiscordProfile, null);
 
-    // 7. Admin linking manually-registered participants to verified Discord accounts
-    const manual1 = await api(srv.baseUrl, '/api/players/register', {
+    // 7. Admin linking manually-added participants to verified Discord accounts
+    const manual1 = await api(srv.baseUrl, `/api/tournaments/${t2Id}/players`, {
       method: 'POST',
+      token: headToken,
       body: {
-        tournamentId: t2Id,
         name: 'لاعب يدوي أول',
         elysiumNetId: 'ELY-MANUAL-1',
-        xeMoNetId: 'XEMO-MANUAL-1'
+        xeMoNetId: 'XEMO-MANUAL-1',
+        status: 'PENDING'
       }
     });
     assert.equal(manual1.status, 201);
-    assert.equal(manual1.json.player.discordUserId, undefined);
+    assert.equal(manual1.json.player.discordUserId, null);
 
     const adminBeforeLink = await api(srv.baseUrl, `/api/state?tournamentId=${t2Id}`, { token: headToken });
     const adminManual1 = adminBeforeLink.json.players.find((p) => p.id === manual1.json.player.id);
@@ -658,13 +671,14 @@ test('Discord OAuth session cookie, auto-filled tournament registration with man
       'https://cdn.discordapp.com/avatars/777888999000111222/tariq.png'
     );
 
-    // Register manual2 in t2 and attempt linking to Amine's already-used Discord ID without confirmMerge -> 409
-    const manual2 = await api(srv.baseUrl, '/api/players/register', {
+    // Add manual2 via admin in t2 and attempt linking to Amine's already-used Discord ID without confirmMerge -> 409
+    const manual2 = await api(srv.baseUrl, `/api/tournaments/${t2Id}/players`, {
       method: 'POST',
+      token: headToken,
       body: {
-        tournamentId: t2Id,
         name: 'أمين تسجيل يدوي قديم',
-        elysiumNetId: 'ELY-MANUAL-2'
+        elysiumNetId: 'ELY-MANUAL-2',
+        status: 'PENDING'
       }
     });
     assert.equal(manual2.status, 201);

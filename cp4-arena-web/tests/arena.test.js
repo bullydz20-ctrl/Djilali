@@ -5,6 +5,25 @@ import path from 'node:path';
 import test from 'node:test';
 import { createArenaApp, createArenaAppAsync } from '../server/app.js';
 import { createMemoryCloudAdapter } from '../server/cloudStore.js';
+import { createSignedDiscordSession } from '../server/discord.js';
+
+function issueDiscordCookie(srv, { discordUserId, name, avatarUrl = null, elysiumNetId = '', xeMoNetId = '' }) {
+  const existing = srv.db.prepare('SELECT id FROM player_profiles WHERE discord_user_id = ?').get(discordUserId);
+  let profileId;
+  if (existing) {
+    profileId = Number(existing.id);
+  } else {
+    const seqRow = srv.db.prepare(`SELECT COUNT(*) AS c FROM player_profiles`).get();
+    const cp4Id = `CP4-${String(Number(seqRow.c || 0) + 1).padStart(6, '0')}`;
+    const res = srv.db.prepare(`
+      INSERT INTO player_profiles (cp4_id, name, avatar_url, elysium_net_id, xemonet_id, discord_user_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(cp4Id, name, avatarUrl, elysiumNetId, xeMoNetId, discordUserId, Date.now());
+    profileId = Number(res.lastInsertRowid);
+  }
+  const token = createSignedDiscordSession(srv.db.sessionSecret, { profileId, discordUserId });
+  return `cp4_discord_session=${token}`;
+}
 
 function startServer(opts) {
   const { app, db, service, shutdownResources } = createArenaApp(opts);
@@ -278,11 +297,17 @@ test('CP4 ARENA full end-to-end backend, security, multi-game, draw, bracket, an
     const imgGet = await fetch(`${srv.baseUrl}${okImg.json.url}`);
     assert.equal(imgGet.status, 200);
 
-    // 6. Visitor registrations (Name + ElysiumNet ID) & duplicate guard
+    // 6. Discord-authenticated player registrations (Name + ElysiumNet ID) & duplicate guard
     const registeredIds = [];
     for (let i = 1; i <= 4; i++) {
+      const pCookie = issueDiscordCookie(srv, {
+        discordUserId: `90000000000000000${i}`,
+        name: `مقاتل ${i}`,
+        avatarUrl: i === 1 ? okImg.json.url : null
+      });
       const reg = await api(srv.baseUrl, '/api/players/register', {
         method: 'POST',
+        headers: { Cookie: pCookie },
         body: {
           tournamentId: tekkenId,
           name: `مقاتل ${i}`,
@@ -297,8 +322,13 @@ test('CP4 ARENA full end-to-end backend, security, multi-game, draw, bracket, an
       registeredIds.push(reg.json.player.id);
     }
 
+    const dupPlayerCookie = issueDiscordCookie(srv, {
+      discordUserId: '900000000000000099',
+      name: 'مكرر'
+    });
     const dupPlayer = await api(srv.baseUrl, '/api/players/register', {
       method: 'POST',
+      headers: { Cookie: dupPlayerCookie },
       body: {
         tournamentId: tekkenId,
         name: 'مكرر',
@@ -331,8 +361,13 @@ test('CP4 ARENA full end-to-end backend, security, multi-game, draw, bracket, an
     assert.equal(revokedRes.status, 401);
 
     // Verify 5th registration fails because 4/4 full
+    const fullRegCookie = issueDiscordCookie(srv, {
+      discordUserId: '900000000000000098',
+      name: 'خامس'
+    });
     const fullReg = await api(srv.baseUrl, '/api/players/register', {
       method: 'POST',
+      headers: { Cookie: fullRegCookie },
       body: { tournamentId: tekkenId, name: 'خامس', elysiumNetId: 'ELY-T8-05' }
     });
     assert.equal(fullReg.status, 400);
@@ -500,10 +535,16 @@ test('CP4 ARENA full end-to-end backend, security, multi-game, draw, bracket, an
     const rlId = rlCreate.json.tournament.id;
     const rlPlayers = [];
     for (let i = 1; i <= 2; i++) {
+      const rlCookie = issueDiscordCookie(srv, {
+        discordUserId: `91000000000000000${i}`,
+        name: `RL_${i}`
+      });
       const r = await api(srv.baseUrl, '/api/players/register', {
         method: 'POST',
+        headers: { Cookie: rlCookie },
         body: { tournamentId: rlId, name: `RL_${i}`, elysiumNetId: `RL-ID-${i}` }
       });
+      assert.equal(r.status, 201);
       await api(srv.baseUrl, `/api/players/${r.json.player.id}/status`, {
         method: 'PATCH',
         token: freshToken,
@@ -581,10 +622,16 @@ test('CP4 ARENA full end-to-end backend, security, multi-game, draw, bracket, an
     assert.equal(codCreate.status, 201);
     const codId = codCreate.json.tournament.id;
     for (let i = 1; i <= 3; i++) {
+      const codCookie = issueDiscordCookie(srv, {
+        discordUserId: `92000000000000000${i}`,
+        name: `COD_${i}`
+      });
       const r = await api(srv.baseUrl, '/api/players/register', {
         method: 'POST',
+        headers: { Cookie: codCookie },
         body: { tournamentId: codId, name: `COD_${i}`, elysiumNetId: `COD-ID-${i}` }
       });
+      assert.equal(r.status, 201);
       await api(srv.baseUrl, `/api/players/${r.json.player.id}/status`, {
         method: 'PATCH',
         token: freshToken,

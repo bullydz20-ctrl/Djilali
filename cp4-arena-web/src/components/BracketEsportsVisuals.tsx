@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { RefObject } from 'react';
 import {
   CheckCircle2,
@@ -390,6 +391,7 @@ export function EsportsMatchCard({
   player2,
   wingSide,
   canEdit,
+  variant = 'compact',
   onTap
 }: {
   match: Match;
@@ -399,8 +401,10 @@ export function EsportsMatchCard({
   player2: Player | null;
   wingSide: BracketWingSide;
   canEdit: boolean;
+  variant?: 'compact' | 'comfortable';
   onTap: () => void;
 }) {
+  const isComfortable = variant === 'comfortable';
   const isFinal = wingSide === 'FINAL_GOLD' || match.stage === 'FINAL';
   const isReady = player1 != null && player2 != null;
   const canTap = canEdit && isReady;
@@ -450,7 +454,7 @@ export function EsportsMatchCard({
       onClick={canTap ? onTap : undefined}
       role={canTap ? 'button' : undefined}
       tabIndex={canTap ? 0 : undefined}
-      className={`esports-match-card ${wingClass} ${canTap ? 'editable' : ''} ${match.isCompleted ? 'completed' : ''}`}
+      className={`esports-match-card ${wingClass} ${isComfortable ? 'comfortable' : ''} ${canTap ? 'editable' : ''} ${match.isCompleted ? 'completed' : ''}`}
       style={{ height: '100%' }}
     >
       {/* Top Match Meta Strip */}
@@ -461,20 +465,20 @@ export function EsportsMatchCard({
             : wingSide === 'RIGHT_RED'
             ? 'rgba(127, 29, 29, 0.34)'
             : 'rgba(15, 33, 79, 0.55)',
-          padding: '4px 9px',
+          padding: isComfortable ? '7px 12px' : '4px 9px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: 6,
-          fontSize: '0.72rem',
+          fontSize: isComfortable ? '0.8rem' : '0.72rem',
           borderBottom: '1px solid rgba(255,255,255,0.06)'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <span
             className="score-num"
             style={{
-              padding: '1px 6px',
+              padding: isComfortable ? '2px 7px' : '1px 6px',
               borderRadius: 5,
               background: isFinal
                 ? 'var(--championship-gold)'
@@ -487,7 +491,7 @@ export function EsportsMatchCard({
                 ? '#FCA5A5'
                 : '#7DD3FC',
               fontWeight: 800,
-              fontSize: '0.72rem'
+              fontSize: isComfortable ? '0.78rem' : '0.72rem'
             }}
           >
             #{displayNum}
@@ -516,7 +520,7 @@ export function EsportsMatchCard({
           )}
           <span
             style={{
-              padding: '1px 6px',
+              padding: isComfortable ? '2px 8px' : '1px 6px',
               borderRadius: 6,
               background: 'rgba(7, 9, 19, 0.78)',
               color: statusColor,
@@ -530,13 +534,13 @@ export function EsportsMatchCard({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                padding: '2px 4px',
+                padding: isComfortable ? '3px 6px' : '2px 4px',
                 borderRadius: 5,
                 background: 'rgba(245, 184, 46, 0.18)',
                 color: 'var(--championship-gold)'
               }}
             >
-              <Edit3 size={11} />
+              <Edit3 size={isComfortable ? 13 : 11} />
             </span>
           )}
         </div>
@@ -549,11 +553,17 @@ export function EsportsMatchCard({
         isEliminated={p2Won}
         wingSide={wingSide}
         isFinal={isFinal}
+        variant={variant}
       />
 
       {isFinal ? (
         <div className="esports-vs-divider">
-          <span className="esports-vs-pill">VS</span>
+          <span
+            className="esports-vs-pill"
+            style={isComfortable ? { fontSize: '0.84rem', padding: '2px 12px' } : undefined}
+          >
+            VS
+          </span>
         </div>
       ) : (
         <div
@@ -574,6 +584,7 @@ export function EsportsMatchCard({
         isEliminated={p1Won}
         wingSide={wingSide}
         isFinal={isFinal}
+        variant={variant}
       />
     </div>
   );
@@ -585,7 +596,8 @@ function EsportsSlotRow({
   isWinner,
   isEliminated,
   wingSide,
-  isFinal
+  isFinal,
+  variant = 'compact'
 }: {
   player: Player | null;
   score: string;
@@ -593,7 +605,11 @@ function EsportsSlotRow({
   isEliminated: boolean;
   wingSide: BracketWingSide;
   isFinal: boolean;
+  variant?: 'compact' | 'comfortable';
 }) {
+  const isComfortable = variant === 'comfortable';
+  const avatarSize = isComfortable ? (isFinal ? 48 : 42) : isFinal ? 32 : 27;
+  const nameFontSize = isComfortable ? (isFinal ? '1.08rem' : '1.02rem') : isFinal ? '0.94rem' : '0.88rem';
   return (
     <div
       style={{
@@ -601,8 +617,8 @@ function EsportsSlotRow({
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: isFinal ? '5px 11px' : '3px 10px',
-        gap: 6,
+        padding: isComfortable ? (isFinal ? '9px 14px' : '7px 12px') : isFinal ? '5px 11px' : '3px 10px',
+        gap: isComfortable ? 10 : 6,
         background: isWinner
           ? 'linear-gradient(90deg, rgba(245, 184, 46, 0.2), rgba(245, 184, 46, 0.06))'
           : isEliminated
@@ -610,19 +626,19 @@ function EsportsSlotRow({
           : 'transparent'
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: isComfortable ? 10 : 8, minWidth: 0, flex: 1 }}>
         <EsportsAvatarBadge
           player={player}
           wingSide={wingSide}
           isWinner={isWinner}
           isEliminated={isEliminated}
-          size={isFinal ? 32 : 27}
+          size={avatarSize}
         />
         <span
           title={player?.name || 'بانتظار المتأهل'}
           style={{
-            fontSize: isFinal ? '0.94rem' : '0.88rem',
-            fontWeight: isWinner ? 800 : 600,
+            fontSize: nameFontSize,
+            fontWeight: isWinner ? 800 : 700,
             color: isWinner
               ? 'var(--championship-gold)'
               : isEliminated
@@ -643,19 +659,21 @@ function EsportsSlotRow({
       <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
         {isWinner &&
           (isFinal ? (
-            <Trophy size={15} color="var(--championship-gold)" />
+            <Trophy size={isComfortable ? 18 : 15} color="var(--championship-gold)" />
           ) : (
-            <CheckCircle2 size={14} color="var(--championship-gold)" />
+            <CheckCircle2 size={isComfortable ? 17 : 14} color="var(--championship-gold)" />
           ))}
-        {!isWinner && isEliminated && <XCircle size={13} color="rgba(239,68,68,0.8)" />}
+        {!isWinner && isEliminated && (
+          <XCircle size={isComfortable ? 16 : 13} color="rgba(239,68,68,0.8)" />
+        )}
 
         <span
           className="score-num"
           style={{
-            minWidth: 30,
+            minWidth: isComfortable ? 40 : 30,
             textAlign: 'center',
-            padding: '2px 8px',
-            borderRadius: 7,
+            padding: isComfortable ? '4px 11px' : '2px 8px',
+            borderRadius: isComfortable ? 9 : 7,
             background: isWinner
               ? 'rgba(245, 184, 46, 0.26)'
               : isEliminated
@@ -675,7 +693,7 @@ function EsportsSlotRow({
               : isEliminated
               ? 'var(--text-muted)'
               : '#F8FAFC',
-            fontSize: '0.96rem'
+            fontSize: isComfortable ? '1.16rem' : '0.96rem'
           }}
         >
           {score}
@@ -742,13 +760,107 @@ export function VerticalEsportsBracketView({
   zoomScale: number;
   onTapMatch: (m: Match) => void;
 }) {
+  const [activeRound, setActiveRound] = useState<MatchStage | 'ALL'>('ALL');
   const showLeft = wingFilter === 'ALL' || wingFilter === 'LEFT_WING';
   const showRight = wingFilter === 'ALL' || wingFilter === 'RIGHT_WING';
-  const cardMinHeight = Math.round(122 * Math.max(0.85, Math.min(1.22, zoomScale)));
+  const cardMinHeight = Math.round(162 * Math.max(0.88, Math.min(1.22, zoomScale)));
+
+  const roundTabs: Array<{ key: MatchStage | 'ALL'; label: string; completed: number; total: number }> = [];
+  let totalAll = 0;
+  let completedAll = 0;
+
+  for (const stage of model.preFinalStages) {
+    const leftList = showLeft
+      ? [...(model.leftWingByStage.get(stage)?.entries() ?? [])].map(([, m]) => m)
+      : [];
+    const rightList = showRight
+      ? [...(model.rightWingByStage.get(stage)?.entries() ?? [])].map(([, m]) => m)
+      : [];
+    const stageTotal = leftList.length + rightList.length;
+    const stageCompleted =
+      leftList.filter((m) => m.isCompleted).length + rightList.filter((m) => m.isCompleted).length;
+    totalAll += stageTotal;
+    completedAll += stageCompleted;
+    if (stageTotal > 0) {
+      roundTabs.push({
+        key: stage,
+        label: STAGE_LABELS[stage].shortLabel,
+        completed: stageCompleted,
+        total: stageTotal
+      });
+    }
+  }
+
+  if (model.finalMatch) {
+    totalAll += 1;
+    if (model.finalMatch.isCompleted) completedAll += 1;
+    roundTabs.push({
+      key: 'FINAL',
+      label: 'النهائي',
+      completed: model.finalMatch.isCompleted ? 1 : 0,
+      total: 1
+    });
+  }
+
+  if (wingFilter === 'ALL' && model.thirdPlaceMatches.length > 0) {
+    const tpDone = model.thirdPlaceMatches.filter((m) => m.isCompleted).length;
+    totalAll += model.thirdPlaceMatches.length;
+    completedAll += tpDone;
+    roundTabs.push({
+      key: 'THIRD_PLACE',
+      label: 'المركز الثالث',
+      completed: tpDone,
+      total: model.thirdPlaceMatches.length
+    });
+  }
+
+  const allTabs: Array<{ key: MatchStage | 'ALL'; label: string; completed: number; total: number }> = [
+    { key: 'ALL', label: 'كل الأدوار', completed: completedAll, total: totalAll },
+    ...roundTabs
+  ];
+  const effectiveRound: MatchStage | 'ALL' = allTabs.some((t) => t.key === activeRound) ? activeRound : 'ALL';
+  const visiblePreFinalStages =
+    effectiveRound === 'ALL'
+      ? model.preFinalStages
+      : model.preFinalStages.filter((st) => st === effectiveRound);
+  const showFinalSection = effectiveRound === 'ALL' || effectiveRound === 'FINAL';
+  const showThirdPlaceSection =
+    wingFilter === 'ALL' &&
+    model.thirdPlaceMatches.length > 0 &&
+    (effectiveRound === 'ALL' || effectiveRound === 'THIRD_PLACE');
 
   return (
     <div className="esports-vertical-flow esports-vertical-scroll" dir="rtl">
-      {model.preFinalStages.map((stage) => {
+      {allTabs.length > 1 && (
+        <div
+          className="esports-round-tabs"
+          role="tablist"
+          aria-label="تصفية الأدوار في العرض العمودي"
+          data-testid="vertical_round_tabs"
+        >
+          {allTabs.map((tab) => {
+            const isActive = effectiveRound === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                data-testid={`vertical_round_tab_${tab.key}`}
+                className={`esports-round-tab ${isActive ? 'active' : ''}`}
+                onClick={() => setActiveRound(tab.key)}
+              >
+                <span>{tab.label}</span>
+                <span className="esports-round-tab-count score-num">
+                  {tab.completed}/{tab.total}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {visiblePreFinalStages.map((stage) => {
         const leftMatches = [...(model.leftWingByStage.get(stage)?.entries() ?? [])]
           .sort((a, b) => a[0] - b[0])
           .map(([, m]) => m);
@@ -757,17 +869,20 @@ export function VerticalEsportsBracketView({
           .map(([, m]) => m);
 
         return (
-          <div key={`v_stage_${stage}`} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div
+            key={`v_stage_${stage}`}
+            style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 560, margin: '0 auto' }}
+          >
             <EsportsStageHexBadge
               stage={stage}
               wingSide={wingFilter === 'RIGHT_WING' ? 'RIGHT_RED' : 'LEFT_BLUE'}
             />
 
             {showLeft && leftMatches.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className="esports-wing-section-tag left">المسار الأيسر (الأزرق)</span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
                     {leftMatches.filter((m) => m.isCompleted).length}/{leftMatches.length} مكتمل
                   </span>
                 </div>
@@ -781,6 +896,7 @@ export function VerticalEsportsBracketView({
                       player2={m.player2Id ? playersById.get(m.player2Id) || null : null}
                       wingSide="LEFT_BLUE"
                       canEdit={canEdit}
+                      variant="comfortable"
                       onTap={() => onTapMatch(m)}
                     />
                   </div>
@@ -789,10 +905,10 @@ export function VerticalEsportsBracketView({
             )}
 
             {showRight && rightMatches.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className="esports-wing-section-tag right">المسار الأيمن (الأحمر)</span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
                     {rightMatches.filter((m) => m.isCompleted).length}/{rightMatches.length} مكتمل
                   </span>
                 </div>
@@ -806,6 +922,7 @@ export function VerticalEsportsBracketView({
                       player2={m.player2Id ? playersById.get(m.player2Id) || null : null}
                       wingSide="RIGHT_RED"
                       canEdit={canEdit}
+                      variant="comfortable"
                       onTap={() => onTapMatch(m)}
                     />
                   </div>
@@ -813,85 +930,102 @@ export function VerticalEsportsBracketView({
               </div>
             )}
 
-            {/* Vertical glowing flow connector arrow down to next round */}
-            <div style={{ display: 'flex', justifyContent: 'center', margin: '2px 0' }} aria-hidden="true">
-              <svg width="88" height="22" viewBox="0 0 88 22" fill="none">
-                <path d="M18 2V11H44V20" stroke="#38BDF8" strokeWidth="2.2" strokeLinecap="round" />
-                <path d="M70 2V11H44V20" stroke="#F87171" strokeWidth="2.2" strokeLinecap="round" />
-                <circle cx="44" cy="18" r="3" fill="#F5B82E" />
-              </svg>
-            </div>
+            {effectiveRound === 'ALL' && (
+              <div style={{ display: 'flex', justifyContent: 'center', margin: '2px 0' }} aria-hidden="true">
+                <svg width="88" height="22" viewBox="0 0 88 22" fill="none">
+                  <path d="M18 2V11H44V20" stroke="#38BDF8" strokeWidth="2.2" strokeLinecap="round" />
+                  <path d="M70 2V11H44V20" stroke="#F87171" strokeWidth="2.2" strokeLinecap="round" />
+                  <circle cx="44" cy="18" r="3" fill="#F5B82E" />
+                </svg>
+              </div>
+            )}
           </div>
         );
       })}
 
       {/* Grand Final Trophy + Match + Champion Pedestal */}
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 12,
-          paddingTop: 10
-        }}
-      >
-        <EsportsTrophyCrest size={102} hasChampion={Boolean(championPlayer)} />
-        <div style={{ width: '100%', maxWidth: 420 }}>
-          <EsportsStageHexBadge stage="FINAL" wingSide="FINAL_GOLD" />
-        </div>
-
-        {model.finalMatch && (
-          <div style={{ width: '100%', maxWidth: 420, minHeight: 146 }}>
-            <EsportsMatchCard
-              match={model.finalMatch}
-              matchNumber={model.matchNumbersById.get(model.finalMatch.id)}
-              bestOf={bestOf}
-              player1={model.finalMatch.player1Id ? playersById.get(model.finalMatch.player1Id) || null : null}
-              player2={model.finalMatch.player2Id ? playersById.get(model.finalMatch.player2Id) || null : null}
-              wingSide="FINAL_GOLD"
-              canEdit={canEdit}
-              onTap={() => model.finalMatch && onTapMatch(model.finalMatch)}
-            />
+      {showFinalSection && (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 12,
+            paddingTop: 10,
+            width: '100%',
+            maxWidth: 560,
+            margin: '0 auto'
+          }}
+        >
+          <EsportsTrophyCrest size={108} hasChampion={Boolean(championPlayer)} />
+          <div style={{ width: '100%' }}>
+            <EsportsStageHexBadge stage="FINAL" wingSide="FINAL_GOLD" />
           </div>
-        )}
 
-        <div style={{ width: '100%', maxWidth: 420 }}>
-          <EsportsChampionPedestal champion={championPlayer} />
-        </div>
-
-        {wingFilter === 'ALL' && model.thirdPlaceMatches.length > 0 && (
-          <div style={{ width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div
-              style={{
-                textAlign: 'center',
-                padding: '4px 12px',
-                borderRadius: 10,
-                background: 'var(--elevated-navy)',
-                border: '1px solid rgba(245,184,46,0.45)',
-                color: 'var(--championship-gold)',
-                fontSize: '0.82rem',
-                fontWeight: 800
-              }}
-            >
-              مباراة تحديد المركز الثالث والرابع
+          {model.finalMatch && (
+            <div style={{ width: '100%', minHeight: 194 }}>
+              <EsportsMatchCard
+                match={model.finalMatch}
+                matchNumber={model.matchNumbersById.get(model.finalMatch.id)}
+                bestOf={bestOf}
+                player1={model.finalMatch.player1Id ? playersById.get(model.finalMatch.player1Id) || null : null}
+                player2={model.finalMatch.player2Id ? playersById.get(model.finalMatch.player2Id) || null : null}
+                wingSide="FINAL_GOLD"
+                canEdit={canEdit}
+                variant="comfortable"
+                onTap={() => model.finalMatch && onTapMatch(model.finalMatch)}
+              />
             </div>
-            {model.thirdPlaceMatches.map((m) => (
-              <div key={m.id} style={{ minHeight: 124 }}>
-                <EsportsMatchCard
-                  match={m}
-                  matchNumber={model.matchNumbersById.get(m.id)}
-                  bestOf={bestOf}
-                  player1={m.player1Id ? playersById.get(m.player1Id) || null : null}
-                  player2={m.player2Id ? playersById.get(m.player2Id) || null : null}
-                  wingSide="LEFT_BLUE"
-                  canEdit={canEdit}
-                  onTap={() => onTapMatch(m)}
-                />
-              </div>
-            ))}
+          )}
+
+          <div style={{ width: '100%' }}>
+            <EsportsChampionPedestal champion={championPlayer} />
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {showThirdPlaceSection && (
+        <div
+          style={{
+            width: '100%',
+            maxWidth: 560,
+            margin: '0 auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10
+          }}
+        >
+          <div
+            style={{
+              textAlign: 'center',
+              padding: '6px 12px',
+              borderRadius: 10,
+              background: 'var(--elevated-navy)',
+              border: '1px solid rgba(245,184,46,0.45)',
+              color: 'var(--championship-gold)',
+              fontSize: '0.86rem',
+              fontWeight: 800
+            }}
+          >
+            مباراة تحديد المركز الثالث والرابع
+          </div>
+          {model.thirdPlaceMatches.map((m) => (
+            <div key={m.id} style={{ minHeight: cardMinHeight }}>
+              <EsportsMatchCard
+                match={m}
+                matchNumber={model.matchNumbersById.get(m.id)}
+                bestOf={bestOf}
+                player1={m.player1Id ? playersById.get(m.player1Id) || null : null}
+                player2={m.player2Id ? playersById.get(m.player2Id) || null : null}
+                wingSide="LEFT_BLUE"
+                canEdit={canEdit}
+                variant="comfortable"
+                onTap={() => onTapMatch(m)}
+              />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

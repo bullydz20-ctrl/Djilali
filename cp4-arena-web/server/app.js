@@ -13,6 +13,7 @@ import {
   createSignedOAuthState,
   isValidDiscordChannelId,
   normalizeDiscordUserId,
+  resolveDiscordInviteUrl,
   sanitizeRelativeReturnTo,
   verifySignedDiscordSession,
   verifySignedOAuthState
@@ -334,6 +335,16 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
     return profile;
   }
 
+  function getDiscordStatus() {
+    const base = activeDiscordAdapter.getStatus() || {};
+    const inviteUrl = base.inviteUrl !== undefined ? base.inviteUrl : resolveDiscordInviteUrl();
+    return {
+      ...base,
+      inviteUrl: inviteUrl || null,
+      inviteConfigured: Boolean(inviteUrl)
+    };
+  }
+
   app.get('/api/state', (req, res) => {
     const tournamentId = req.query.tournamentId ? Number(req.query.tournamentId) : null;
     const requestedUsername =
@@ -349,13 +360,13 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
       currentDiscordProfile?.id ?? null
     );
     const persistence = getPersistenceDiagnostics({ dbPath: resolvedDbPath, cloudStore });
-    const discordStatus = activeDiscordAdapter.getStatus();
+    const discordStatus = getDiscordStatus();
     res.json({ ...state, persistence, discordStatus, currentDiscordProfile });
   });
 
-  // Discord OAuth, Bot guild members & Unified Player Profiles (Stage 1)
+  // Discord OAuth, Bot guild members & Unified Player Profiles
   app.get('/api/discord/status', (_req, res) => {
-    res.json({ ok: true, ...activeDiscordAdapter.getStatus() });
+    res.json({ ok: true, ...getDiscordStatus() });
   });
 
   app.post('/api/discord/session/logout', (req, res) => {
@@ -371,26 +382,6 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
     const out = service.updateOwnDiscordProfile(authDiscordProfile.id, req.body || {});
     if (!out.ok) {
       return res.status(out.status).json({ error: out.error, code: out.code });
-    }
-    await syncCloud();
-    res.status(out.status).json(out);
-  });
-
-  app.post('/api/discord/session/claim-legacy', async (req, res) => {
-    const authDiscordProfile = resolveAuthenticatedDiscordProfile(req);
-    if (!authDiscordProfile) {
-      return res.status(401).json({ ok: false, error: 'يرجى تسجيل الدخول عبر Discord أولاً.' });
-    }
-    const out = service.claimVerifiedLegacyProfile(authDiscordProfile.id, req.body || {});
-    if (!out.ok) {
-      return res.status(out.status).json({ error: out.error, code: out.code });
-    }
-    const sessionToken = createSignedDiscordSession(db.sessionSecret, {
-      profileId: out.profile.id,
-      discordUserId: out.profile.discordUserId
-    });
-    if (sessionToken) {
-      res.setHeader('Set-Cookie', buildDiscordCookieHeader(sessionToken, { secure: Boolean(req.secure) }));
     }
     await syncCloud();
     res.status(out.status).json(out);
@@ -686,14 +677,21 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
     res.status(out.status).json({ ...out, restoredMedia });
   });
 
-  // Public player registration (optionally using authenticated Discord session cookie)
+  // Unified Discord-only player registration
   app.post('/api/players/register', async (req, res) => {
     const authDiscordProfile = resolveAuthenticatedDiscordProfile(req);
+    if (!authDiscordProfile) {
+      return res.status(401).json({
+        ok: false,
+        code: 'DISCORD_AUTH_REQUIRED',
+        error: 'التسجيل في البطولات متاح عبر حساب Discord الموحد فقط. يرجى تسجيل الدخول عبر Discord أولاً.'
+      });
+    }
     const out = service.registerPlayer({
       ...(req.body || {}),
-      authenticatedDiscordProfileId: authDiscordProfile?.id ?? null
+      authenticatedDiscordProfileId: authDiscordProfile.id
     });
-    if (!out.ok) return res.status(out.status).json({ error: out.error });
+    if (!out.ok) return res.status(out.status).json({ error: out.error, code: out.code });
     const { notificationMeta, ...publicPayload } = out;
     await syncCloud();
     if (notificationMeta) {

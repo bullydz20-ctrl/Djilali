@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   Download,
+  ExternalLink,
   Gamepad2,
   GitBranch,
   Home,
@@ -66,6 +67,7 @@ export function resolveHeaderViewState({
 export interface TopHeaderProps {
   currentAdmin: AdminAccount | null;
   discordProfile: PlayerProfile | null;
+  discordInviteUrl?: string | null;
   tournaments: Tournament[];
   activeTournamentId: number | null;
   activeTab?: HeaderNavTab;
@@ -95,6 +97,7 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
 export function TopHeader({
   currentAdmin,
   discordProfile,
+  discordInviteUrl = null,
   tournaments,
   activeTournamentId,
   activeTab = 'HOME',
@@ -238,6 +241,23 @@ export function TopHeader({
 
         {/* Dynamic User State Actions */}
         <div className="header-actions" ref={menuContainerRef}>
+          {/* Prominent Discord Server Invite Button (when DISCORD_INVITE_URL is configured) */}
+          {discordInviteUrl && (
+            <a
+              href={discordInviteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="header-invite-btn"
+              data-testid="header_discord_invite_btn"
+              title="انضم إلى سيرفر Discord الرسمي"
+              aria-label="انضم إلى سيرفر Discord الرسمي"
+            >
+              <DiscordLogoIcon size={15} />
+              <span>سيرفر Discord</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+          )}
+
           {/* Admin-only Management Button (never rendered for Guest or normal Member) */}
           {viewState.showAdminButton && currentAdmin && (
             <button
@@ -362,6 +382,22 @@ export function TopHeader({
                       <Download size={16} color="var(--championship-gold)" />
                       <span>تثبيت التطبيق</span>
                     </button>
+                  )}
+
+                  {discordInviteUrl && (
+                    <a
+                      href={discordInviteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      role="menuitem"
+                      className="header-dropdown-item discord-accent"
+                      data-testid="account_menu_discord_invite"
+                      style={{ textDecoration: 'none' }}
+                      onClick={() => setOpenMenu(null)}
+                    >
+                      <DiscordLogoIcon size={16} />
+                      <span>انضم لسيرفر Discord</span>
+                    </a>
                   )}
 
                   <div className="header-dropdown-divider" />
@@ -568,6 +604,22 @@ export function TopHeader({
                     )}
 
                     <div className="header-dropdown-divider" />
+
+                    {discordInviteUrl && (
+                      <a
+                        href={discordInviteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        role="menuitem"
+                        className="header-dropdown-item"
+                        data-testid="guest_menu_discord_invite"
+                        style={{ textDecoration: 'none', color: '#C7D2FE' }}
+                        onClick={() => setOpenMenu(null)}
+                      >
+                        <DiscordLogoIcon size={16} />
+                        <span>انضم لسيرفر Discord</span>
+                      </a>
+                    )}
 
                     <button
                       type="button"

@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   Award,
   Bell,
+  Check,
+  CheckCircle2,
   Clock,
+  Copy,
   Crown,
   Gamepad2,
   Lock,
@@ -27,16 +31,93 @@ import { DiscordLogoIcon } from '../components/TopHeader';
 import {
   FORMAT_LABELS,
   PLAY_MODE_LABELS,
+  STAGE_LABELS,
   STATUS_LABELS,
   TIE_RULE_LABELS,
   adminHasPermission
 } from '../types';
-import type { ArenaState, Match, Player, PlayerProfile, RaceEntry, RaceStage } from '../types';
+import type { ArenaState, Match, MatchReminder, Player, PlayerProfile, RaceEntry, RaceStage } from '../types';
+
+export interface PlayerNextMatchInfo {
+  myPlayer: Player;
+  match: Match | null;
+  opponent: Player | null;
+  groupName: string | null;
+}
+
+export function resolveCurrentDiscordPlayer(
+  players: Player[],
+  discordProfile: PlayerProfile | null
+): Player | null {
+  if (!discordProfile) return null;
+  const byProfile = players.find((p) => p.profileId != null && p.profileId === discordProfile.id);
+  if (byProfile) return byProfile;
+  if (discordProfile.discordUserId) {
+    const byDiscord = players.find((p) => p.discordUserId === discordProfile.discordUserId);
+    if (byDiscord) return byDiscord;
+  }
+  const cleanElysium = (discordProfile.elysiumNetId || '').trim().toLowerCase();
+  if (cleanElysium) {
+    const byElysium = players.find((p) => (p.elysiumNetId || '').trim().toLowerCase() === cleanElysium);
+    if (byElysium) return byElysium;
+  }
+  return null;
+}
+
+export function resolvePlayerNextMatch({
+  state,
+  discordProfile
+}: {
+  state: ArenaState;
+  discordProfile: PlayerProfile | null;
+}): PlayerNextMatchInfo | null {
+  if (!discordProfile || !state.tournament) return null;
+  const myPlayer = resolveCurrentDiscordPlayer(state.players, discordProfile);
+  if (!myPlayer) return null;
+
+  const playersById = new Map<number, Player>(state.players.map((p) => [p.id, p]));
+  const candidates = state.allMatches.filter(
+    (m) => !m.isCompleted && (m.player1Id === myPlayer.id || m.player2Id === myPlayer.id)
+  );
+
+  if (candidates.length === 0) {
+    return { myPlayer, match: null, opponent: null, groupName: null };
+  }
+
+  candidates.sort((a, b) => {
+    const aReady = a.player1Id != null && a.player2Id != null ? 0 : 1;
+    const bReady = b.player1Id != null && b.player2Id != null ? 0 : 1;
+    if (aReady !== bReady) return aReady - bReady;
+
+    if (a.scheduledAtMillis != null && b.scheduledAtMillis != null && a.scheduledAtMillis !== b.scheduledAtMillis) {
+      return a.scheduledAtMillis - b.scheduledAtMillis;
+    }
+    if ((a.scheduledAtMillis != null) !== (b.scheduledAtMillis != null)) {
+      return a.scheduledAtMillis != null ? -1 : 1;
+    }
+
+    const stageDiff = STAGE_LABELS[a.stage].order - STAGE_LABELS[b.stage].order;
+    if (stageDiff !== 0) return stageDiff;
+    if (a.roundNumber !== b.roundNumber) return a.roundNumber - b.roundNumber;
+    return a.bracketIndex - b.bracketIndex;
+  });
+
+  const nextMatch = candidates[0];
+  const opponentId = nextMatch.player1Id === myPlayer.id ? nextMatch.player2Id : nextMatch.player1Id;
+  const opponent = opponentId != null ? playersById.get(opponentId) ?? null : null;
+  const groupName =
+    nextMatch.groupId != null
+      ? state.groupsWithStandings.find((g) => g.group.id === nextMatch.groupId)?.group.name ?? null
+      : null;
+
+  return { myPlayer, match: nextMatch, opponent, groupName };
+}
 
 export function HomeScreen({
   state,
   discordProfile = null,
   onStartDiscordLogin,
+  onDirectRegisterSaved,
   onOpenRegister,
   onEditMatch,
   onQuickUpdateGoals,
@@ -58,6 +139,7 @@ export function HomeScreen({
   state: ArenaState;
   discordProfile?: PlayerProfile | null;
   onStartDiscordLogin?: () => void;
+  onDirectRegisterSaved?: () => Promise<void> | void;
   onOpenRegister: () => void;
   onEditMatch: (m: Match) => void;
   onQuickUpdateGoals: (m: Match, g1: number, g2: number) => void;
@@ -76,11 +158,14 @@ export function HomeScreen({
   onGenerateFinalRace?: (payload?: { title?: string; trackName?: string; qualifiersCount?: number }) => Promise<void>;
   onDeleteRace?: (raceId: number) => Promise<void>;
 }) {
+  const [directSubmitting, setDirectSubmitting] = useState(false);
   const t = state.tournament;
   const playersById = new Map<number, Player>(state.players.map((p) => [p.id, p]));
   const remindersByMatchId = new Map(state.matchReminders.map((r) => [r.matchId, r]));
   const canEditScores = adminHasPermission(state.currentAdmin, 'EDIT_SCORES');
   const canRunDraw = adminHasPermission(state.currentAdmin, 'RUN_DRAW');
+  const currentPlayerEntry = resolveCurrentDiscordPlayer(state.players, discordProfile);
+  const nextMatchInfo = resolvePlayerNextMatch({ state, discordProfile });
 
   if (!t) {
     return (
@@ -299,10 +384,84 @@ export function HomeScreen({
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {state.isRegistrationOpenNow ? (
-              <button type="button" className="btn btn-primary" style={{ flex: '1 1 190px' }} onClick={onOpenRegister}>
-                <UserPlus size={18} />
-                <span>سجّل في البطولة الآن</span>
-              </button>
+              currentPlayerEntry ? (
+                <div
+                  className="arena-subcard"
+                  data-testid="home_registered_badge"
+                  style={{
+                    flex: '1 1 220px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    borderColor:
+                      currentPlayerEntry.status === 'APPROVED'
+                        ? 'rgba(16, 185, 129, 0.65)'
+                        : 'rgba(245, 184, 46, 0.6)',
+                    background:
+                      currentPlayerEntry.status === 'APPROVED'
+                        ? 'rgba(16, 185, 129, 0.14)'
+                        : 'rgba(245, 184, 46, 0.12)'
+                  }}
+                >
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      fontWeight: 800,
+                      fontSize: '0.84rem',
+                      color:
+                        currentPlayerEntry.status === 'APPROVED'
+                          ? 'var(--emerald-win)'
+                          : 'var(--championship-gold)'
+                    }}
+                  >
+                    <CheckCircle2 size={17} />
+                    <span>
+                      {currentPlayerEntry.status === 'APPROVED'
+                        ? 'أنت مسجل ومعتمد في هذه البطولة'
+                        : currentPlayerEntry.status === 'PENDING'
+                        ? 'طلب تسجيلك قيد المراجعة'
+                        : 'حالة التسجيل: مرفوض'}
+                    </span>
+                  </span>
+                </div>
+              ) : discordProfile && discordProfile.elysiumNetId?.trim() && onDirectRegisterSaved ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-gold"
+                    style={{ flex: '1 1 210px', fontWeight: 900 }}
+                    disabled={directSubmitting}
+                    data-testid="home_direct_register_btn"
+                    onClick={async () => {
+                      setDirectSubmitting(true);
+                      try {
+                        await onDirectRegisterSaved();
+                      } finally {
+                        setDirectSubmitting(false);
+                      }
+                    }}
+                  >
+                    <UserPlus size={18} />
+                    <span>{directSubmitting ? 'جاري التسجيل...' : 'تسجيل مباشر ببياناتك المحفوظة'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ flex: '0 1 auto' }}
+                    onClick={onOpenRegister}
+                  >
+                    تعديل بيانات التسجيل
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn btn-primary" style={{ flex: '1 1 190px' }} onClick={onOpenRegister}>
+                  <UserPlus size={18} />
+                  <span>سجّل في البطولة الآن</span>
+                </button>
+              )
             ) : (
               <button type="button" className="btn btn-outline" style={{ flex: '1 1 190px' }} disabled>
                 <Lock size={16} color="var(--championship-gold)" />
@@ -355,7 +514,7 @@ export function HomeScreen({
                   </span>
                 </div>
               </div>
-              {state.isRegistrationOpenNow && (
+              {state.isRegistrationOpenNow && !currentPlayerEntry && (
                 <button
                   type="button"
                   className="btn btn-outline"
@@ -369,6 +528,19 @@ export function HomeScreen({
           )}
         </div>
       </div>
+
+      {/* Your Next Match Card ("مباراتك القادمة") */}
+      {nextMatchInfo && (nextMatchInfo.match !== null || state.allMatches.length === 0) && (
+        <NextMatchSpotlightCard
+          info={nextMatchInfo}
+          bestOf={t.bestOf}
+          allMatchesCount={state.allMatches.length}
+          reminder={nextMatchInfo.match ? remindersByMatchId.get(nextMatchInfo.match.id) ?? null : null}
+          onOpenReminder={onOpenReminder}
+          onToggleCheckIn={onToggleCheckIn}
+          onOpenPlayerProfile={onOpenPlayerProfile}
+        />
+      )}
 
       {/* Champion Showcase */}
       {state.championPlayer && (
@@ -993,6 +1165,306 @@ function VictimsShowcaseSection({
               </div>
             );
           })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function NextMatchSpotlightCard({
+  info,
+  bestOf,
+  allMatchesCount,
+  reminder,
+  onOpenReminder,
+  onToggleCheckIn,
+  onOpenPlayerProfile
+}: {
+  info: PlayerNextMatchInfo;
+  bestOf: number;
+  allMatchesCount: number;
+  reminder: MatchReminder | null;
+  onOpenReminder?: (m: Match) => void;
+  onToggleCheckIn?: (m: Match, slot: 1 | 2) => void;
+  onOpenPlayerProfile?: (player: Player) => void;
+}) {
+  const [copiedField, setCopiedField] = useState<'ELY' | 'XEMO' | null>(null);
+  const { myPlayer, match, opponent, groupName } = info;
+
+  const copyId = async (val: string, field: 'ELY' | 'XEMO') => {
+    try {
+      await navigator.clipboard?.writeText(val);
+      setCopiedField(field);
+      window.setTimeout(() => setCopiedField(null), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
+  if (!match) {
+    if (allMatchesCount > 0) return null;
+    return (
+      <div
+        className="arena-card stack-col"
+        data-testid="home_next_match_card"
+        style={{
+          gap: 8,
+          borderColor: 'rgba(56, 189, 248, 0.55)',
+          background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(22, 31, 59, 0.9))'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--championship-gold)', fontWeight: 900, fontSize: '1rem' }}>
+          <Swords size={18} />
+          <span>مباراتك القادمة</span>
+        </div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+          أنت مسجل في البطولة ({myPlayer.status === 'APPROVED' ? 'مشارك معتمد' : 'بانتظار اعتماد المشرف'}). ستظهر تفاصيل خصمك ومعرّفه في ElysiumNet / XeMoNet هنا فور إجراء القرعة.
+        </div>
+      </div>
+    );
+  }
+
+  const mySlot: 1 | 2 = match.player1Id === myPlayer.id ? 1 : 2;
+  const myCheckedIn = mySlot === 1 ? match.p1CheckedIn : match.p2CheckedIn;
+  const stageText = groupName
+    ? `${STAGE_LABELS[match.stage].label} • ${groupName}`
+    : STAGE_LABELS[match.stage].label;
+
+  return (
+    <div
+      className="arena-card stack-col"
+      data-testid="home_next_match_card"
+      style={{
+        gap: 12,
+        borderColor: 'rgba(56, 189, 248, 0.72)',
+        background:
+          'radial-gradient(circle at 10% 10%, rgba(37, 99, 235, 0.2), transparent 55%), linear-gradient(135deg, rgba(11, 17, 36, 0.98), rgba(22, 31, 59, 0.95))',
+        boxShadow: '0 10px 28px rgba(37, 99, 235, 0.16)'
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--championship-gold)', fontWeight: 900, fontSize: '1.04rem' }}>
+          <Swords size={19} />
+          <span>مباراتك القادمة</span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span
+            style={{
+              padding: '3px 10px',
+              borderRadius: 999,
+              fontSize: '0.75rem',
+              fontWeight: 800,
+              background: 'rgba(37, 99, 235, 0.25)',
+              border: '1px solid rgba(56, 189, 248, 0.55)',
+              color: 'var(--cyber-sky)'
+            }}
+          >
+            {stageText}
+          </span>
+          {bestOf > 1 && match.stage !== 'GROUP' && match.stage !== 'LEAGUE' && (
+            <span
+              style={{
+                padding: '3px 8px',
+                borderRadius: 999,
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                background: 'rgba(245, 184, 46, 0.18)',
+                border: '1px solid rgba(245, 184, 46, 0.5)',
+                color: 'var(--championship-gold)'
+              }}
+            >
+              Best of {bestOf}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {(match.scheduledLabel || match.scheduledAtMillis) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--championship-gold)', fontWeight: 700 }}>
+          <Clock size={14} />
+          <span>
+            {match.scheduledLabel || ''}
+            {match.scheduledAtMillis ? ` • ${new Date(match.scheduledAtMillis).toLocaleString('ar-EG')}` : ''}
+          </span>
+        </div>
+      )}
+
+      {opponent ? (
+        <div className="stack-col" style={{ gap: 10 }}>
+          <div
+            className="arena-subcard"
+            role={onOpenPlayerProfile ? 'button' : undefined}
+            tabIndex={onOpenPlayerProfile ? 0 : undefined}
+            onClick={() => onOpenPlayerProfile?.(opponent)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              cursor: onOpenPlayerProfile ? 'pointer' : undefined,
+              borderColor: 'rgba(56, 189, 248, 0.45)',
+              background: 'rgba(7, 11, 26, 0.72)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <PlayerAvatar avatarUrl={opponent.avatarUrl} name={opponent.name} size={52} borderColor="var(--cyber-sky)" />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--cyber-sky)' }}>الخصم</div>
+                <div style={{ fontSize: '1.05rem', fontWeight: 900, color: 'var(--text-primary)' }} data-testid="next_match_opponent_name">
+                  {opponent.name}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                  {opponent.cp4Id && (
+                    <span className="score-num" style={{ fontSize: '0.72rem', color: 'var(--championship-gold)' }}>
+                      {opponent.cp4Id}
+                    </span>
+                  )}
+                  {opponent.clubName && (
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>• {opponent.clubName}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <span
+              style={{
+                padding: '4px 10px',
+                borderRadius: 10,
+                fontSize: '0.78rem',
+                fontWeight: 900,
+                background: 'rgba(245, 184, 46, 0.16)',
+                border: '1px solid rgba(245, 184, 46, 0.45)',
+                color: 'var(--championship-gold)',
+                flexShrink: 0
+              }}
+            >
+              VS
+            </span>
+          </div>
+
+          {/* Opponent ElysiumNet & XeMoNet IDs */}
+          <div className="grid-2">
+            <div
+              className="arena-subcard"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                borderColor: 'rgba(56, 189, 248, 0.4)'
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                  معرف ElysiumNet
+                </div>
+                <div
+                  className="score-num"
+                  data-testid="next_match_opponent_elysium"
+                  style={{
+                    fontSize: '0.94rem',
+                    color: 'var(--cyber-sky)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {opponent.elysiumNetId || 'غير محدد'}
+                </div>
+              </div>
+              {opponent.elysiumNetId && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  style={{ minWidth: 34, minHeight: 34, padding: 6 }}
+                  onClick={() => copyId(opponent.elysiumNetId, 'ELY')}
+                  aria-label="نسخ معرف ElysiumNet"
+                  title="نسخ معرف ElysiumNet"
+                  data-testid="next_match_copy_elysium"
+                >
+                  {copiedField === 'ELY' ? <Check size={14} color="var(--emerald-win)" /> : <Copy size={14} />}
+                </button>
+              )}
+            </div>
+
+            <div
+              className="arena-subcard"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                borderColor: 'rgba(168, 85, 247, 0.38)'
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                  معرف XeMoNet
+                </div>
+                <div
+                  className="score-num"
+                  data-testid="next_match_opponent_xemonet"
+                  style={{
+                    fontSize: '0.94rem',
+                    color: opponent.xeMoNetId ? '#E9D5FF' : 'var(--text-muted)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {opponent.xeMoNetId || 'غير محدد'}
+                </div>
+              </div>
+              {opponent.xeMoNetId && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  style={{ minWidth: 34, minHeight: 34, padding: 6 }}
+                  onClick={() => copyId(opponent.xeMoNetId!, 'XEMO')}
+                  aria-label="نسخ معرف XeMoNet"
+                  title="نسخ معرف XeMoNet"
+                  data-testid="next_match_copy_xemonet"
+                >
+                  {copiedField === 'XEMO' ? <Check size={14} color="var(--emerald-win)" /> : <Copy size={14} />}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {(onToggleCheckIn || onOpenReminder) && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {onToggleCheckIn && (
+                <button
+                  type="button"
+                  className={`btn ${myCheckedIn ? 'btn-gold' : 'btn-outline'}`}
+                  style={{ flex: '1 1 160px', minHeight: 38, padding: '6px 12px', fontSize: '0.8rem' }}
+                  onClick={() => onToggleCheckIn(match, mySlot)}
+                >
+                  <CheckCircle2 size={15} />
+                  <span>{myCheckedIn ? 'تم تأكيد حضورك ✓' : 'تأكيد الحضور للمباراة'}</span>
+                </button>
+              )}
+              {onOpenReminder && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ flex: '0 1 auto', minHeight: 38, padding: '6px 12px', fontSize: '0.8rem' }}
+                  onClick={() => onOpenReminder(match)}
+                >
+                  <Bell size={15} color={reminder ? 'var(--championship-gold)' : 'var(--cyber-sky)'} />
+                  <span>{reminder ? 'تعديل التذكير' : 'ضبط تذكير'}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div
+          className="arena-subcard"
+          data-testid="next_match_waiting_opponent"
+          style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}
+        >
+          أنت متأهل لهذه المواجهة — <strong style={{ color: 'var(--championship-gold)' }}>بانتظار تحديد الخصم</strong> بعد انتهاء المباراة السابقة.
         </div>
       )}
     </div>

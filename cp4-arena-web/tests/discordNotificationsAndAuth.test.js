@@ -241,10 +241,11 @@ test('Discord Bot adapter sends real POST /channels/:id/messages payload and deg
   }
 });
 
-test('Unified Player System & Legacy Linking: No name-only auto-merge, verified legacy claim preserves CP4 ID & history, AccountSettingsModal preserved', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp4-unified-legacy-'));
+test('Discord-Only Auth, Removed claim-legacy, 1-Click Saved Registration, DISCORD_INVITE_URL, and AccountSettingsModal preserved', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp4-discord-only-auth-'));
   const dbPath = path.join(tmpDir, 'arena.db');
   const uploadsDir = path.join(tmpDir, 'uploads');
+  const prevInvite = process.env.DISCORD_INVITE_URL;
 
   const mockDiscordAdapter = {
     getStatus: () => ({
@@ -256,7 +257,7 @@ test('Unified Player System & Legacy Linking: No name-only auto-merge, verified 
     buildAuthorizeUrl: ({ state }) =>
       `https://discord.com/oauth2/authorize?client_id=mock&state=${encodeURIComponent(state)}`,
     exchangeCodeForUser: async (code) => {
-      if (code === 'legacy_owner_code') {
+      if (code === 'saved_member_code') {
         return {
           discordUserId: '888999000111222333',
           username: 'karim_real',
@@ -269,95 +270,94 @@ test('Unified Player System & Legacy Linking: No name-only auto-merge, verified 
     fetchGuildMembers: async () => []
   };
 
+  process.env.DISCORD_INVITE_URL = 'https://discord.gg/cp4arena';
   const srv = await startServer({ dbPath, uploadsDir, discordAdapter: mockDiscordAdapter });
   try {
     const setupRes = await api(srv.baseUrl, '/api/admin/setup-head', {
       method: 'POST',
       body: { username: 'HeadAdmin', displayName: 'Djilali', pin: '482913', keepSignedIn: true }
     });
+    assert.equal(setupRes.status, 201);
     const headToken = setupRes.json.token;
 
-    // Create an unlinked legacy profile with SAME display name 'كريم الأسطورة' + tournament history
-    const legacyProfileRes = await api(srv.baseUrl, '/api/player-profiles', {
-      method: 'POST',
-      token: headToken,
-      body: {
-        name: 'كريم الأسطورة',
-        elysiumNetId: 'ELY-KARIM-99',
-        xeMoNetId: 'XEMO-KARIM-99'
-      }
-    });
-    assert.equal(legacyProfileRes.status, 201);
-    const legacyCp4 = legacyProfileRes.json.profile.cp4Id;
-    assert.equal(legacyCp4, 'CP4-000001');
+    // 1. DISCORD_INVITE_URL is exposed via /api/discord/status and /api/state
+    const statusRes = await api(srv.baseUrl, '/api/discord/status');
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.json.inviteConfigured, true);
+    assert.equal(statusRes.json.inviteUrl, 'https://discord.gg/cp4arena');
 
     const st = await api(srv.baseUrl, '/api/state', { token: headToken });
+    assert.equal(st.json.discordStatus.inviteConfigured, true);
+    assert.equal(st.json.discordStatus.inviteUrl, 'https://discord.gg/cp4arena');
     const tId = st.json.tournament.id;
-    const addLegacy = await api(srv.baseUrl, `/api/tournaments/${tId}/players`, {
-      method: 'POST',
-      token: headToken,
-      body: {
-        profileId: legacyProfileRes.json.profile.id,
-        name: 'كريم الأسطورة',
-        elysiumNetId: 'ELY-KARIM-99',
-        xeMoNetId: 'XEMO-KARIM-99',
-        status: 'APPROVED'
-      }
-    });
-    assert.equal(addLegacy.status, 201);
 
-    // OAuth login with SAME display name must NOT auto-merge based on name similarity alone
+    // Invalid invite URL (non-http) must be rejected safely
+    process.env.DISCORD_INVITE_URL = 'javascript:alert(1)';
+    const badInviteStatus = await api(srv.baseUrl, '/api/discord/status');
+    assert.equal(badInviteStatus.json.inviteConfigured, false);
+    assert.equal(badInviteStatus.json.inviteUrl, null);
+    process.env.DISCORD_INVITE_URL = 'https://discord.gg/cp4arena';
+
+    // 2. Unauthenticated public registration is strictly blocked (401 DISCORD_AUTH_REQUIRED)
+    const unauthReg = await api(srv.baseUrl, '/api/players/register', {
+      method: 'POST',
+      body: { tournamentId: tId, name: 'زائر', elysiumNetId: 'ELY-GUEST' }
+    });
+    assert.equal(unauthReg.status, 401);
+    assert.equal(unauthReg.json.code, 'DISCORD_AUTH_REQUIRED');
+
+    // 3. OAuth login creates Discord profile CP4-000001
     const state1 = createSignedOAuthState(srv.db.sessionSecret, { origin: 'http://127.0.0.1:5173' });
     const oauthRes = await api(
       srv.baseUrl,
-      `/api/discord/oauth/callback?code=legacy_owner_code&state=${encodeURIComponent(state1)}`
+      `/api/discord/oauth/callback?code=saved_member_code&state=${encodeURIComponent(state1)}`
     );
     assert.equal(oauthRes.status, 200);
-    assert.ok(oauthRes.text.includes('CP4-000002'));
+    assert.ok(oauthRes.text.includes('CP4-000001'));
     const cookieMatch = (oauthRes.headers.get('set-cookie') || '').match(/cp4_discord_session=([^;]+)/);
+    assert.ok(cookieMatch);
     const cookieHeader = `cp4_discord_session=${cookieMatch[1]}`;
 
-    // Wrong ElysiumNet verification rejects claim-legacy (403)
-    const badClaim = await api(srv.baseUrl, '/api/discord/session/claim-legacy', {
+    // 4. Legacy account claim route is permanently deleted (404)
+    const claimLegacyRes = await api(srv.baseUrl, '/api/discord/session/claim-legacy', {
       method: 'POST',
       headers: { Cookie: cookieHeader },
-      body: { cp4Id: legacyCp4, elysiumNetId: 'WRONG-ELYSIUM' }
+      body: { cp4Id: 'CP4-000001', elysiumNetId: 'ELY-KARIM-99' }
     });
-    assert.equal(badClaim.status, 403);
-    assert.equal(badClaim.json.code, 'IDENTITY_VERIFICATION_FAILED');
+    assert.equal(claimLegacyRes.status, 404);
 
-    // Correct CP4 ID + ElysiumNet links to legacy CP4-000001, keeping tournament & IDs
-    const goodClaim = await api(srv.baseUrl, '/api/discord/session/claim-legacy', {
-      method: 'POST',
-      headers: { Cookie: cookieHeader },
-      body: { cp4Id: legacyCp4, elysiumNetId: 'ely-karim-99' }
-    });
-    assert.equal(goodClaim.status, 200);
-    assert.equal(goodClaim.json.profile.cp4Id, 'CP4-000001');
-    assert.equal(goodClaim.json.profile.discordUserId, '888999000111222333');
-    assert.equal(goodClaim.json.profile.elysiumNetId, 'ELY-KARIM-99');
-    assert.equal(goodClaim.json.profile.xeMoNetId, 'XEMO-KARIM-99');
-    assert.equal(goodClaim.json.profile.tournamentsCount, 1);
-
-    const updatedCookieMatch = (goodClaim.headers.get('set-cookie') || '').match(/cp4_discord_session=([^;]+)/);
-    assert.ok(updatedCookieMatch);
-    const updatedCookie = `cp4_discord_session=${updatedCookieMatch[1]}`;
-
-    // Reject tampering with discordUserId via session settings
+    // 5. Reject tampering with discordUserId via session settings
     const badDiscordPatch = await api(srv.baseUrl, '/api/discord/session/profile', {
       method: 'PATCH',
-      headers: { Cookie: updatedCookie },
+      headers: { Cookie: cookieHeader },
       body: { discordUserId: '111111111111111111' }
     });
     assert.equal(badDiscordPatch.status, 400);
     assert.equal(badDiscordPatch.json.code, 'DISCORD_ID_IMMUTABLE');
 
-    // Audit log recorded DISCORD_OAUTH_REGISTER and CLAIM_LEGACY_PROFILE
-    const afterState = await api(srv.baseUrl, '/api/state', { token: headToken });
-    assert.ok(afterState.json.auditLogs.some((l) => l.actionType === 'CLAIM_LEGACY_PROFILE'));
-    assert.ok(afterState.json.auditLogs.some((l) => l.actionType === 'DISCORD_OAUTH_REGISTER'));
+    // 6. Save player IDs on Discord profile & verify 1-click direct registration works without resending IDs
+    const saveProfileIds = await api(srv.baseUrl, '/api/discord/session/profile', {
+      method: 'PATCH',
+      headers: { Cookie: cookieHeader },
+      body: { elysiumNetId: 'ELY-KARIM-99', xeMoNetId: 'XEMO-KARIM-99' }
+    });
+    assert.equal(saveProfileIds.status, 200);
+    assert.equal(saveProfileIds.json.profile.elysiumNetId, 'ELY-KARIM-99');
+    assert.equal(saveProfileIds.json.profile.xeMoNetId, 'XEMO-KARIM-99');
 
-    // Guardrail check: AccountSettingsModal UI preserved & RegisterPlayerModal gated by Discord login
+    const directReg = await api(srv.baseUrl, '/api/players/register', {
+      method: 'POST',
+      headers: { Cookie: cookieHeader },
+      body: { tournamentId: tId }
+    });
+    assert.equal(directReg.status, 201);
+    assert.equal(directReg.json.player.name, 'كريم الأسطورة');
+    assert.equal(directReg.json.player.cp4Id, 'CP4-000001');
+    assert.equal(directReg.json.player.elysiumNetId, 'ELY-KARIM-99');
+    assert.equal(directReg.json.player.xeMoNetId, 'XEMO-KARIM-99');
+    assert.equal(directReg.json.player.discordUserId, '888999000111222333');
+
+    // 7. Guardrail checks: AccountSettingsModal UI preserved & RegisterPlayerModal Discord-only + direct saved CTA + invite CTA
     const dialogsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Dialogs.tsx'), 'utf8');
     assert.ok(dialogsSrc.includes('data-testid="account_settings_modal"'));
     assert.ok(dialogsSrc.includes('إعدادات الحساب'));
@@ -368,8 +368,14 @@ test('Unified Player System & Legacy Linking: No name-only auto-merge, verified 
     assert.ok(dialogsSrc.includes('حفظ الإعدادات'));
     assert.ok(dialogsSrc.includes('تسجيل الخروج'));
     assert.ok(dialogsSrc.includes('data-testid="register_discord_gate"'));
+    assert.ok(dialogsSrc.includes('data-testid="register_direct_saved_btn"'));
+    assert.ok(dialogsSrc.includes('data-testid="register_discord_invite_btn"'));
+    assert.equal(dialogsSrc.includes('claim-legacy'), false);
+    assert.equal(dialogsSrc.includes('claimLegacy'), false);
   } finally {
     await srv.close();
+    if (prevInvite === undefined) delete process.env.DISCORD_INVITE_URL;
+    else process.env.DISCORD_INVITE_URL = prevInvite;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

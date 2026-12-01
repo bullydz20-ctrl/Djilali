@@ -211,6 +211,18 @@ export function verifySignedDiscordSession(secret, token) {
   }
 }
 
+export function resolveDiscordInviteUrl() {
+  const raw = String(process.env.DISCORD_INVITE_URL || '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 function resolveRedirectUri() {
   const explicit = String(process.env.DISCORD_REDIRECT_URI || '').trim();
   if (explicit) return explicit;
@@ -229,13 +241,16 @@ export function createDefaultDiscordAdapter() {
       const guildId = String(process.env.DISCORD_GUILD_ID || '').trim();
       const adminChannelId = normalizeDiscordUserId(process.env.DISCORD_ADMIN_CHANNEL_ID);
       const publicChannelId = normalizeDiscordUserId(process.env.DISCORD_PUBLIC_CHANNEL_ID);
+      const inviteUrl = resolveDiscordInviteUrl();
       return {
         oauthConfigured: Boolean(clientId && clientSecret && redirectUri),
         botConfigured: Boolean(botToken),
         guildIdConfigured: Boolean(guildId),
         guildConfigured: Boolean(botToken && guildId),
         adminChannelConfigured: Boolean(botToken && isValidDiscordChannelId(adminChannelId)),
-        publicChannelConfigured: Boolean(botToken && isValidDiscordChannelId(publicChannelId))
+        publicChannelConfigured: Boolean(botToken && isValidDiscordChannelId(publicChannelId)),
+        inviteUrl,
+        inviteConfigured: Boolean(inviteUrl)
       };
     },
 

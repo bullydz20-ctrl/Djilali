@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   Flag,
   ImagePlus,
   Settings,
@@ -44,6 +45,8 @@ export function RegisterPlayerModal({
   gameTitle,
   tournamentName,
   discordProfile = null,
+  discordInviteUrl = null,
+  existingRegistration = null,
   onStartDiscordLogin,
   onLogoutDiscord,
   onClose,
@@ -52,6 +55,8 @@ export function RegisterPlayerModal({
   gameTitle: string;
   tournamentName: string;
   discordProfile?: PlayerProfile | null;
+  discordInviteUrl?: string | null;
+  existingRegistration?: Player | null;
   onStartDiscordLogin: () => void;
   onLogoutDiscord: () => Promise<void> | void;
   onClose: () => void;
@@ -85,6 +90,30 @@ export function RegisterPlayerModal({
 
   const effectiveName = discordProfile ? discordProfile.name : '';
   const effectiveAvatar = discordProfile ? (discordProfile.avatarUrl ?? null) : null;
+  const savedElysium = (discordProfile?.elysiumNetId || '').trim();
+  const savedXeMoNet = (discordProfile?.xeMoNetId || '').trim();
+  const canDirectRegisterSaved = Boolean(discordProfile && savedElysium && !existingRegistration);
+
+  async function handleDirectSavedRegister() {
+    if (!discordProfile || !effectiveName || !savedElysium) return;
+    setErr('');
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        name: effectiveName,
+        elysiumNetId: savedElysium,
+        xeMoNetId: savedXeMoNet,
+        avatarUrl: effectiveAvatar,
+        level: 'INTERMEDIATE',
+        clubName: clubName.trim(),
+        useDiscordIdentity: true
+      });
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : 'فشل إرسال الطلب.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -123,6 +152,31 @@ export function RegisterPlayerModal({
           </button>
         </div>
 
+        {discordInviteUrl && (
+          <a
+            href={discordInviteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn"
+            data-testid="register_discord_invite_btn"
+            style={{
+              width: '100%',
+              justifyContent: 'space-between',
+              textDecoration: 'none',
+              background: 'linear-gradient(135deg, rgba(88, 101, 242, 0.28), rgba(37, 99, 235, 0.2))',
+              borderColor: 'rgba(129, 140, 248, 0.72)',
+              color: '#EEF2FF',
+              padding: '9px 13px'
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <DiscordLogoIcon size={18} />
+              <span>انضم إلى سيرفر Discord الرسمي</span>
+            </span>
+            <ExternalLink size={15} aria-hidden="true" />
+          </a>
+        )}
+
         {!discordProfile ? (
           <div className="stack-col" data-testid="register_discord_gate">
             <div
@@ -136,10 +190,10 @@ export function RegisterPlayerModal({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--championship-gold)', fontWeight: 800, fontSize: '0.94rem' }}>
                 <ShieldCheck size={18} />
-                <span>المشاركة تتطلب ربط حساب Discord</span>
+                <span>تسجيل الدخول الموحد عبر Discord فقط</span>
               </div>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.65 }}>
-                تعتمد منصة CP4 ARENA على Discord كهوية موحدة للاعبين لمنع التكرار وحفظ رقم CP4 الثابت ونتائجك. اربط حسابك للمتابعة إلى نموذج التسجيل، أو واصل تصفح البطولات بحرية كزائر.
+                تعتمد منصة CP4 ARENA على Discord كهوية موحدة للاعبين لحفظ رقم CP4 الثابت ومعرفات اللعب الخاصة بك والتسجيل بضغطة زر. سجّل الدخول عبر Discord للمتابعة.
               </div>
               <button
                 type="button"
@@ -161,6 +215,44 @@ export function RegisterPlayerModal({
 
             <button type="button" className="btn btn-outline" onClick={onClose}>
               إغلاق والمتابعة كزائر
+            </button>
+          </div>
+        ) : existingRegistration ? (
+          <div className="stack-col" data-testid="register_already_registered_panel">
+            <div
+              className="arena-subcard stack-col"
+              style={{
+                gap: 10,
+                borderColor: 'rgba(16, 185, 129, 0.65)',
+                background: 'rgba(16, 185, 129, 0.12)',
+                padding: 14
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--emerald-win)', fontWeight: 800 }}>
+                <CheckCircle2 size={18} />
+                <span>أنت مسجل بالفعل في هذه البطولة</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <PlayerAvatar avatarUrl={discordProfile.avatarUrl} name={discordProfile.name} size={46} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 800 }}>{existingRegistration.name}</div>
+                  <div className="score-num" style={{ fontSize: '0.76rem', color: 'var(--cyber-sky)' }}>
+                    {discordProfile.cp4Id} • ElysiumNet: {existingRegistration.elysiumNetId}
+                    {existingRegistration.xeMoNetId ? ` • XeMoNet: ${existingRegistration.xeMoNetId}` : ''}
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--championship-gold)', marginTop: 2, fontWeight: 700 }}>
+                    الحالة:{' '}
+                    {existingRegistration.status === 'APPROVED'
+                      ? 'مشارك معتمد'
+                      : existingRegistration.status === 'PENDING'
+                      ? 'بانتظار موافقة المشرف'
+                      : 'مرفوض'}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={onClose}>
+              حسناً
             </button>
           </div>
         ) : (
@@ -211,10 +303,40 @@ export function RegisterPlayerModal({
                   تبديل الحساب
                 </button>
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                تم جلب الاسم والصورة ومعرف Discord تلقائياً من حسابك الموحد. أكمل معرف اللعب أدناه لإرسال طلبك.
-              </div>
             </div>
+
+            {canDirectRegisterSaved && (
+              <div
+                className="arena-subcard stack-col"
+                data-testid="register_direct_saved_card"
+                style={{
+                  gap: 8,
+                  borderColor: 'rgba(245, 184, 46, 0.65)',
+                  background: 'linear-gradient(135deg, rgba(245, 184, 46, 0.14), rgba(37, 99, 235, 0.12))'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--championship-gold)' }}>
+                    بياناتك المحفوظة جاهزة للتسجيل الفوري
+                  </span>
+                  <span className="score-num" style={{ fontSize: '0.74rem', color: 'var(--cyber-sky)' }}>
+                    {savedElysium}
+                    {savedXeMoNet ? ` • ${savedXeMoNet}` : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-gold"
+                  disabled={submitting}
+                  onClick={handleDirectSavedRegister}
+                  data-testid="register_direct_saved_btn"
+                  style={{ width: '100%', fontWeight: 900 }}
+                >
+                  <UserPlus size={18} />
+                  <span>{submitting ? 'جاري التسجيل...' : 'تسجيل مباشر ببياناتك المحفوظة'}</span>
+                </button>
+              </div>
+            )}
 
             <div className="field-group">
               <label className="field-label">معرف اللاعب في ElysiumNet / XeMoNet *</label>

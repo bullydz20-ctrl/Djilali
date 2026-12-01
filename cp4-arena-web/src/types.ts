@@ -128,6 +128,8 @@ export interface DiscordStatus {
   guildConfigured?: boolean;
   adminChannelConfigured?: boolean;
   publicChannelConfigured?: boolean;
+  inviteUrl?: string | null;
+  inviteConfigured?: boolean;
 }
 
 export interface Player {

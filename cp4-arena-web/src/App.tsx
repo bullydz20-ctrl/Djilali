@@ -54,7 +54,7 @@ import {
   walkoverMatchApi
 } from './api';
 import { TopHeader } from './components/TopHeader';
-import { HomeScreen } from './screens/HomeScreen';
+import { HomeScreen, resolveCurrentDiscordPlayer } from './screens/HomeScreen';
 import type {
   ArenaState,
   Match,
@@ -424,11 +424,17 @@ export default function App() {
     [state?.matchReminders]
   );
 
+  const currentRegisteredPlayer = useMemo(
+    () => resolveCurrentDiscordPlayer(state?.players || [], activeDiscordProfile),
+    [state?.players, activeDiscordProfile]
+  );
+
   return (
     <div className="app-shell">
       <TopHeader
         currentAdmin={state?.currentAdmin ?? null}
         discordProfile={activeDiscordProfile}
+        discordInviteUrl={state?.discordStatus?.inviteUrl ?? null}
         tournaments={state?.tournaments ?? []}
         activeTournamentId={state?.tournament?.id ?? selectedTournamentId}
         activeTab={activeTab}
@@ -490,6 +496,21 @@ export default function App() {
                   state={state}
                   discordProfile={activeDiscordProfile}
                   onStartDiscordLogin={() => startDiscordLogin('/')}
+                  onDirectRegisterSaved={async () => {
+                    if (!state.tournament || !activeDiscordProfile) return;
+                    await runAction(() =>
+                      registerPlayerApi({
+                        tournamentId: state.tournament!.id,
+                        name: activeDiscordProfile.name,
+                        elysiumNetId: activeDiscordProfile.elysiumNetId,
+                        xeMoNetId: activeDiscordProfile.xeMoNetId || '',
+                        avatarUrl: activeDiscordProfile.avatarUrl ?? null,
+                        level: 'INTERMEDIATE',
+                        clubName: '',
+                        useDiscordIdentity: true
+                      })
+                    );
+                  }}
                   onOpenRegister={() => setShowRegisterModal(true)}
                   onEditMatch={(m) => setEditingMatch(m)}
                   onQuickUpdateGoals={(m, g1, g2) => {
@@ -787,6 +808,8 @@ export default function App() {
           gameTitle={state.tournament.gameTitle}
           tournamentName={state.tournament.name}
           discordProfile={activeDiscordProfile}
+          discordInviteUrl={state.discordStatus?.inviteUrl ?? null}
+          existingRegistration={currentRegisteredPlayer}
           onStartDiscordLogin={() => startDiscordLogin('/?register=1')}
           onLogoutDiscord={handleLogoutDiscord}
           onClose={() => setShowRegisterModal(false)}

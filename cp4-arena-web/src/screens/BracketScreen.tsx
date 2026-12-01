@@ -127,6 +127,10 @@ function buildSymmetricalBracketModel(knockoutMatches: Match[]): BracketRenderMo
   };
 }
 
+export function resolveDefaultBracketViewMode(width: number): BracketViewMode {
+  return width < 900 ? 'VERTICAL' : 'HORIZONTAL';
+}
+
 export function BracketScreen({
   state,
   onEditMatch,
@@ -139,9 +143,26 @@ export function BracketScreen({
   const [selectedStage, setSelectedStage] = useState<MatchStage | null>(null);
   const [wingFilter, setWingFilter] = useState<WingFilter>('ALL');
   const [winnerDialogMatch, setWinnerDialogMatch] = useState<Match | null>(null);
+  const hasManualViewModeRef = useRef(false);
   const [viewMode, setViewMode] = useState<BracketViewMode>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 900 ? 'VERTICAL' : 'HORIZONTAL'
+    typeof window !== 'undefined' ? resolveDefaultBracketViewMode(window.innerWidth) : 'HORIZONTAL'
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      if (!hasManualViewModeRef.current) {
+        setViewMode(resolveDefaultBracketViewMode(window.innerWidth));
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const handleManualViewModeChange = (mode: BracketViewMode) => {
+    hasManualViewModeRef.current = true;
+    setViewMode(mode);
+  };
 
   const playersById = useMemo(
     () => new Map<number, Player>(state.players.map((p) => [p.id, p])),
@@ -366,7 +387,7 @@ export function BracketScreen({
         <SymmetricalBracketViewport
           model={model}
           viewMode={viewMode}
-          onChangeViewMode={setViewMode}
+          onChangeViewMode={handleManualViewModeChange}
           wingFilter={wingFilter}
           playersById={playersById}
           championPlayer={resolvedChampion}
@@ -376,9 +397,9 @@ export function BracketScreen({
         />
       ) : (
         /* Focused Single Stage List */
-        <div className="stack-col" style={{ gap: 10 }}>
+        <div className="stack-col" style={{ gap: 12, width: '100%', maxWidth: 560, margin: '0 auto' }}>
           {(byStage.get(selectedStage) || []).map((m) => (
-            <div key={m.id} style={{ minHeight: selectedStage === 'FINAL' ? 148 : 126 }}>
+            <div key={m.id} style={{ minHeight: selectedStage === 'FINAL' ? 194 : 164 }}>
               <EsportsMatchCard
                 match={m}
                 matchNumber={model.matchNumbersById.get(m.id)}
@@ -387,14 +408,15 @@ export function BracketScreen({
                 player2={m.player2Id ? playersById.get(m.player2Id) || null : null}
                 wingSide={selectedStage === 'FINAL' ? 'FINAL_GOLD' : 'LEFT_BLUE'}
                 canEdit={canEdit}
+                variant="comfortable"
                 onTap={() => setWinnerDialogMatch(m)}
               />
             </div>
           ))}
           {selectedStage === 'FINAL' && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-              <EsportsTrophyCrest size={98} hasChampion={Boolean(resolvedChampion)} />
-              <div style={{ width: '100%', maxWidth: 420 }}>
+              <EsportsTrophyCrest size={108} hasChampion={Boolean(resolvedChampion)} />
+              <div style={{ width: '100%', maxWidth: 560 }}>
                 <EsportsChampionPedestal champion={resolvedChampion} />
               </div>
             </div>

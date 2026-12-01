@@ -175,7 +175,7 @@ test('TopHeader Cases 1-2: Unlinked Guest renders brand, welcome line, Discord C
 
     const htmlClosed = renderToStaticMarkup(React.createElement(TopHeader, baseProps()));
     assert.ok(htmlClosed.includes('CP4 ARENA'));
-    assert.ok(htmlClosed.includes('COMMUNITY PS4 &amp; GAMING ONLINE'));
+    assert.ok(htmlClosed.includes('• 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐏𝐒𝟒 𝐉𝐀𝐈𝐋𝐁𝐑𝐄𝐀𝐊 𝐎𝐍𝐋𝐈𝐍𝐄 •'));
     assert.ok(htmlClosed.includes('data-header-mode="GUEST"'));
     assert.ok(htmlClosed.includes('data-testid="header_guest_welcome"'));
     assert.ok(htmlClosed.includes('ربط حساب Discord'));
@@ -412,10 +412,27 @@ test('TopHeader Cases 9-11: Mobile/Desktop responsive CSS, non-overlapping tourn
   try {
     // Tournament switcher bar renders cleanly inside header separately from top-header-inner
     const html = renderToStaticMarkup(
-      React.createElement(TopHeader, baseProps({ discordProfile: SAMPLE_DISCORD_PROFILE }))
+      React.createElement(
+        TopHeader,
+        baseProps({
+          currentAdmin: SAMPLE_ADMIN,
+          discordProfile: SAMPLE_DISCORD_PROFILE,
+          discordInviteUrl: 'https://discord.gg/cp4-official'
+        })
+      )
     );
+    const topRowIdx = html.indexOf('header-top-row');
+    const brandIdx = html.indexOf('brand-group');
+    const accountSlotIdx = html.indexOf('header-account-slot');
+    const actionsIdx = html.indexOf('header-actions');
+    const inviteBtnIdx = html.indexOf('header_discord_invite_btn');
+    const adminBtnIdx = html.indexOf('header_admin_btn');
+    const shareBtnIdx = html.indexOf('header_share_btn');
     const innerIdx = html.indexOf('top-header-inner');
     const ribbonIdx = html.indexOf('tournament-ribbon');
+    assert.ok(topRowIdx > innerIdx && brandIdx > topRowIdx && accountSlotIdx > brandIdx);
+    assert.ok(actionsIdx > accountSlotIdx, 'Action buttons row must follow top row containing brand + player card');
+    assert.ok(inviteBtnIdx > actionsIdx && adminBtnIdx > inviteBtnIdx && shareBtnIdx > adminBtnIdx);
     assert.ok(innerIdx > 0 && ribbonIdx > innerIdx, 'Tournament ribbon must follow top-header-inner in normal flow');
 
     // Verify TopHeader source enforces outside click (pointerdown), Escape key, and viewport clamping
@@ -424,12 +441,14 @@ test('TopHeader Cases 9-11: Mobile/Desktop responsive CSS, non-overlapping tourn
     assert.ok(topHeaderSrc.includes("event.key === 'Escape'"));
     assert.ok(topHeaderSrc.includes('clampToViewport'));
 
-    // Verify built production CSS has responsive mobile-first & desktop single-row header rules + dropdown containment
+    // Verify built production CSS has mobile two-row rules, desktop single-row parity, & dropdown containment
     const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
     const cssFiles = fs.readdirSync(distAssetsDir).filter((f) => f.endsWith('.css'));
     assert.ok(cssFiles.length >= 1, 'Expected production CSS bundle in dist/assets');
     const css = fs.readFileSync(path.join(distAssetsDir, cssFiles[0]), 'utf8');
     assert.ok(css.includes('.top-header.is-scrolled'));
+    assert.ok(css.includes('.header-top-row'));
+    assert.ok(css.includes('.header-account-slot'));
     assert.ok(css.includes('.header-discord-cta'));
     assert.ok(css.includes('.header-account-trigger'));
     assert.ok(css.includes('.header-cp4-badge'));
@@ -437,6 +456,7 @@ test('TopHeader Cases 9-11: Mobile/Desktop responsive CSS, non-overlapping tourn
     assert.ok(css.includes('100vw - 24px'));
     assert.ok(css.includes('min-width:640px') || css.includes('min-width: 640px'));
     assert.ok(css.includes('.header-invite-btn'));
+    assert.ok(css.includes('height:36px') || css.includes('height: 36px'));
   } finally {
     cleanup();
   }

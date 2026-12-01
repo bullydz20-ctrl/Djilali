@@ -218,338 +218,353 @@ export function TopHeader({
     >
       <div className="top-header-accent" aria-hidden="true" />
       <div className="top-header-inner">
-        {/* Brand Identity + Optional Compact Guest Welcome */}
-        <div className="brand-group">
-          <img
-            src="/images/community-logo.jpg"
-            alt="شعار CP4 ARENA"
-            className="brand-logo"
-          />
-          <div className="brand-copy">
-            <div className="brand-title-row">
-              <h1 className="brand-title">CP4 ARENA</h1>
-              {viewState.showGuestWelcome && (
-                <span className="brand-welcome" data-testid="header_guest_welcome">
-                  <Sparkles size={11} aria-hidden="true" />
-                  <span>أهلاً بك في ساحة البطولات</span>
-                </span>
-              )}
+        <div className="header-top-row">
+          {/* Brand Identity + Optional Compact Guest Welcome */}
+          <div className="brand-group">
+            <img
+              src="/images/community-logo.jpg"
+              alt="شعار CP4 ARENA"
+              className="brand-logo"
+            />
+            <div className="brand-copy">
+              <div className="brand-title-row">
+                <h1 className="brand-title">CP4 ARENA</h1>
+                {viewState.showGuestWelcome && (
+                  <span className="brand-welcome" data-testid="header_guest_welcome">
+                    <Sparkles size={11} aria-hidden="true" />
+                    <span>أهلاً بك في ساحة البطولات</span>
+                  </span>
+                )}
+              </div>
+              <p className="brand-subtitle">• 𝐂𝐎𝐌𝐌𝐔𝐍𝐈𝐓𝐘 𝐏𝐒𝟒 𝐉𝐀𝐈𝐋𝐁𝐑𝐄𝐀𝐊 𝐎𝐍𝐋𝐈𝐍𝐄 •</p>
             </div>
-            <p className="brand-subtitle">COMMUNITY PS4 &amp; GAMING ONLINE</p>
           </div>
-        </div>
 
-        {/* Dynamic User State Actions */}
-        <div className="header-actions" ref={menuContainerRef}>
-          {/* Prominent Discord Server Invite Button (when DISCORD_INVITE_URL is configured) */}
-          {discordInviteUrl && (
-            <a
-              href={discordInviteUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="header-invite-btn"
-              data-testid="header_discord_invite_btn"
-              title="انضم إلى سيرفر Discord الرسمي"
-              aria-label="انضم إلى سيرفر Discord الرسمي"
-            >
-              <DiscordLogoIcon size={15} />
-              <span>سيرفر Discord</span>
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-          )}
-
-          {/* Admin-only Management Button (never rendered for Guest or normal Member) */}
-          {viewState.showAdminButton && currentAdmin && (
-            <button
-              type="button"
-              onClick={() => closeAndRun(onOpenAdmin)}
-              className="header-admin-btn"
-              data-testid="header_admin_btn"
-              title="فتح لوحة الإدارة"
-            >
-              <ShieldCheck size={15} />
-              <span>الإدارة</span>
-            </button>
-          )}
-
-          {/* Compact Share Button (visible in header for Members & Admins, plus inside Guest menu on compact phones) */}
-          {viewState.showShareButton && hasActiveTournament && (
-            <button
-              type="button"
-              className="header-share-btn"
-              onClick={() => closeAndRun(onOpenExportShare)}
-              data-testid="header_share_btn"
-              title="تصدير ومشاركة النتائج"
-              aria-label="تصدير ومشاركة نتائج البطولة"
-            >
-              <Share2 size={15} />
-              <span className="header-share-label">مشاركة</span>
-            </button>
-          )}
-
-          {/* Member / Admin Account Card with Dropdown Menu */}
+          {/* Member / Admin Account Card (Top Row Opposite Brand on Mobile, Rightmost/End on Desktop) */}
           {discordProfile ? (
-            <div className="header-dropdown-anchor">
-              <button
-                type="button"
-                className={`header-account-trigger ${openMenu === 'ACCOUNT' ? 'open' : ''}`}
-                data-testid="header_account_trigger"
-                aria-haspopup="menu"
-                aria-expanded={openMenu === 'ACCOUNT'}
-                onClick={() => setOpenMenu((prev) => (prev === 'ACCOUNT' ? null : 'ACCOUNT'))}
-              >
-                <div className="header-account-summary" data-testid="header_discord_badge">
-                  <PlayerAvatar
-                    avatarUrl={discordProfile.avatarUrl}
-                    name={discordProfile.name}
-                    size={isScrolled ? 26 : 30}
-                    borderColor="var(--championship-gold)"
-                  />
-                  <div className="header-account-text">
-                    <span className="header-account-name">{discordProfile.name}</span>
-                    <span className="header-cp4-badge score-num" data-testid="header_cp4_id">
-                      {discordProfile.cp4Id}
-                    </span>
-                  </div>
-                </div>
-                <ChevronDown
-                  size={15}
-                  className={`header-account-chevron ${openMenu === 'ACCOUNT' ? 'rotated' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {openMenu === 'ACCOUNT' && (
-                <div
-                  ref={dropdownRef}
-                  role="menu"
-                  aria-label="قائمة الحساب"
-                  className="header-dropdown-menu"
-                  data-testid="header_account_menu"
-                  style={{
-                    transform: dropdownShiftX ? `translateX(${dropdownShiftX}px)` : undefined,
-                    maxHeight: dropdownMaxH ? `${dropdownMaxH}px` : undefined
-                  }}
-                >
-                  <div className="header-dropdown-profile-card">
-                    <PlayerAvatar
-                      avatarUrl={discordProfile.avatarUrl}
-                      name={discordProfile.name}
-                      size={38}
-                      borderColor="var(--championship-gold)"
-                    />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div className="header-dropdown-profile-name">{discordProfile.name}</div>
-                      <div className="header-dropdown-profile-meta">
-                        <span className="score-num" style={{ color: 'var(--championship-gold)' }}>
-                          {discordProfile.cp4Id}
-                        </span>
-                        <span className="header-verified-dot">• Discord موثق</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="header-dropdown-item"
-                    data-testid="account_menu_profile"
-                    onClick={() => closeAndRun(onOpenMyProfile)}
-                  >
-                    <User size={16} color="var(--cyber-sky)" />
-                    <span>الملف الشخصي</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="header-dropdown-item"
-                    data-testid="account_menu_settings"
-                    onClick={() => closeAndRun(onOpenAccountSettings)}
-                  >
-                    <Settings size={16} color="var(--championship-gold)" />
-                    <span>الإعدادات</span>
-                  </button>
-
-                  {canShowInstall && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="header-dropdown-item"
-                      data-testid="account_menu_install"
-                      onClick={() => closeAndRun(onOpenInstallPwa)}
-                    >
-                      <Download size={16} color="var(--championship-gold)" />
-                      <span>تثبيت التطبيق</span>
-                    </button>
-                  )}
-
-                  {discordInviteUrl && (
-                    <a
-                      href={discordInviteUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      role="menuitem"
-                      className="header-dropdown-item discord-accent"
-                      data-testid="account_menu_discord_invite"
-                      style={{ textDecoration: 'none' }}
-                      onClick={() => setOpenMenu(null)}
-                    >
-                      <DiscordLogoIcon size={16} />
-                      <span>انضم لسيرفر Discord</span>
-                    </a>
-                  )}
-
-                  <div className="header-dropdown-divider" />
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="header-dropdown-item danger"
-                    data-testid="account_menu_logout"
-                    onClick={() => closeAndRun(onLogoutDiscord)}
-                  >
-                    <LogOut size={16} />
-                    <span>تسجيل الخروج</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : viewState.canAccessAdmin && currentAdmin ? (
-            /* Authenticated Admin who has not linked a Discord player profile yet */
-            <div className="header-dropdown-anchor">
-              <button
-                type="button"
-                className={`header-account-trigger ${openMenu === 'ACCOUNT' ? 'open' : ''}`}
-                data-testid="header_account_trigger"
-                aria-haspopup="menu"
-                aria-expanded={openMenu === 'ACCOUNT'}
-                onClick={() => setOpenMenu((prev) => (prev === 'ACCOUNT' ? null : 'ACCOUNT'))}
-              >
-                <div className="header-account-summary">
-                  <div className="header-admin-avatar" aria-hidden="true">
-                    <ShieldCheck size={16} />
-                  </div>
-                  <div className="header-account-text">
-                    <span className="header-account-name">{currentAdmin.displayName}</span>
-                    <span className="header-admin-role-tag">
-                      {currentAdmin.role === 'HEAD_ADMIN' ? 'المشرف العام' : 'مشرف'}
-                    </span>
-                  </div>
-                </div>
-                <ChevronDown
-                  size={15}
-                  className={`header-account-chevron ${openMenu === 'ACCOUNT' ? 'rotated' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {openMenu === 'ACCOUNT' && (
-                <div
-                  ref={dropdownRef}
-                  role="menu"
-                  aria-label="قائمة حساب المشرف"
-                  className="header-dropdown-menu"
-                  data-testid="header_account_menu"
-                  style={{
-                    transform: dropdownShiftX ? `translateX(${dropdownShiftX}px)` : undefined,
-                    maxHeight: dropdownMaxH ? `${dropdownMaxH}px` : undefined
-                  }}
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="header-dropdown-item"
-                    data-testid="account_menu_admin_panel"
-                    onClick={() => closeAndRun(onOpenAdmin)}
-                  >
-                    <ShieldCheck size={16} color="var(--championship-gold)" />
-                    <span>لوحة الإدارة</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="header-dropdown-item"
-                    data-testid="header_discord_login_btn"
-                    onClick={() => closeAndRun(onStartDiscordLogin)}
-                  >
-                    <DiscordLogoIcon size={16} />
-                    <span>ربط حساب Discord</span>
-                  </button>
-
-                  {canShowInstall && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="header-dropdown-item"
-                      data-testid="account_menu_install"
-                      onClick={() => closeAndRun(onOpenInstallPwa)}
-                    >
-                      <Download size={16} color="var(--championship-gold)" />
-                      <span>تثبيت التطبيق</span>
-                    </button>
-                  )}
-
-                  {onLogoutAdmin && (
-                    <>
-                      <div className="header-dropdown-divider" />
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="header-dropdown-item danger"
-                        data-testid="admin_menu_logout"
-                        onClick={() => closeAndRun(onLogoutAdmin)}
-                      >
-                        <LogOut size={16} />
-                        <span>تسجيل الخروج</span>
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          ) : (
-            /* Guest (Unlinked Visitor): Clear Discord Connect CTA + Main Menu Button (NO CP4 ID, NO Admin, NO Logout) */
-            <>
-              <button
-                type="button"
-                onClick={() => closeAndRun(onStartDiscordLogin)}
-                className="header-discord-cta"
-                data-testid="header_discord_login_btn"
-                title="ربط حساب Discord"
-              >
-                <DiscordLogoIcon size={16} />
-                <span>ربط حساب Discord</span>
-              </button>
-
+            <div className="header-account-slot" ref={menuContainerRef}>
               <div className="header-dropdown-anchor">
                 <button
                   type="button"
-                  className={`header-menu-btn ${openMenu === 'GUEST' ? 'open' : ''}`}
-                  data-testid="header_main_menu_btn"
+                  className={`header-account-trigger ${openMenu === 'ACCOUNT' ? 'open' : ''}`}
+                  data-testid="header_account_trigger"
                   aria-haspopup="menu"
-                  aria-expanded={openMenu === 'GUEST'}
-                  aria-label="القائمة الرئيسية"
-                  title="القائمة الرئيسية"
-                  onClick={() => setOpenMenu((prev) => (prev === 'GUEST' ? null : 'GUEST'))}
+                  aria-expanded={openMenu === 'ACCOUNT'}
+                  onClick={() => setOpenMenu((prev) => (prev === 'ACCOUNT' ? null : 'ACCOUNT'))}
                 >
-                  {openMenu === 'GUEST' ? <X size={18} /> : <Menu size={18} />}
-                  <span className="header-menu-btn-label">القائمة</span>
+                  <div className="header-account-summary" data-testid="header_discord_badge">
+                    <PlayerAvatar
+                      avatarUrl={discordProfile.avatarUrl}
+                      name={discordProfile.name}
+                      size={isScrolled ? 26 : 30}
+                      borderColor="var(--championship-gold)"
+                    />
+                    <div className="header-account-text">
+                      <span className="header-account-name">{discordProfile.name}</span>
+                      <span className="header-cp4-badge score-num" data-testid="header_cp4_id">
+                        {discordProfile.cp4Id}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={15}
+                    className={`header-account-chevron ${openMenu === 'ACCOUNT' ? 'rotated' : ''}`}
+                    aria-hidden="true"
+                  />
                 </button>
 
-                {openMenu === 'GUEST' && (
+                {openMenu === 'ACCOUNT' && (
                   <div
                     ref={dropdownRef}
                     role="menu"
-                    aria-label="القائمة الرئيسية"
+                    aria-label="قائمة الحساب"
                     className="header-dropdown-menu"
-                    data-testid="header_main_menu"
+                    data-testid="header_account_menu"
                     style={{
                       transform: dropdownShiftX ? `translateX(${dropdownShiftX}px)` : undefined,
                       maxHeight: dropdownMaxH ? `${dropdownMaxH}px` : undefined
                     }}
                   >
+                    <div className="header-dropdown-profile-card">
+                      <PlayerAvatar
+                        avatarUrl={discordProfile.avatarUrl}
+                        name={discordProfile.name}
+                        size={38}
+                        borderColor="var(--championship-gold)"
+                      />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="header-dropdown-profile-name">{discordProfile.name}</div>
+                        <div className="header-dropdown-profile-meta">
+                          <span className="score-num" style={{ color: 'var(--championship-gold)' }}>
+                            {discordProfile.cp4Id}
+                          </span>
+                          <span className="header-verified-dot">• Discord موثق</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="header-dropdown-item"
+                      data-testid="account_menu_profile"
+                      onClick={() => closeAndRun(onOpenMyProfile)}
+                    >
+                      <User size={16} color="var(--cyber-sky)" />
+                      <span>الملف الشخصي</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="header-dropdown-item"
+                      data-testid="account_menu_settings"
+                      onClick={() => closeAndRun(onOpenAccountSettings)}
+                    >
+                      <Settings size={16} color="var(--championship-gold)" />
+                      <span>الإعدادات</span>
+                    </button>
+
+                    {canShowInstall && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="header-dropdown-item"
+                        data-testid="account_menu_install"
+                        onClick={() => closeAndRun(onOpenInstallPwa)}
+                      >
+                        <Download size={16} color="var(--championship-gold)" />
+                        <span>تثبيت التطبيق</span>
+                      </button>
+                    )}
+
+                    {discordInviteUrl && (
+                      <a
+                        href={discordInviteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        role="menuitem"
+                        className="header-dropdown-item discord-accent"
+                        data-testid="account_menu_discord_invite"
+                        style={{ textDecoration: 'none' }}
+                        onClick={() => setOpenMenu(null)}
+                      >
+                        <DiscordLogoIcon size={16} />
+                        <span>انضم لسيرفر Discord</span>
+                      </a>
+                    )}
+
+                    <div className="header-dropdown-divider" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="header-dropdown-item danger"
+                      data-testid="account_menu_logout"
+                      onClick={() => closeAndRun(onLogoutDiscord)}
+                    >
+                      <LogOut size={16} />
+                      <span>تسجيل الخروج</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : viewState.canAccessAdmin && currentAdmin ? (
+            /* Authenticated Admin who has not linked a Discord player profile yet */
+            <div className="header-account-slot" ref={menuContainerRef}>
+              <div className="header-dropdown-anchor">
+                <button
+                  type="button"
+                  className={`header-account-trigger ${openMenu === 'ACCOUNT' ? 'open' : ''}`}
+                  data-testid="header_account_trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu === 'ACCOUNT'}
+                  onClick={() => setOpenMenu((prev) => (prev === 'ACCOUNT' ? null : 'ACCOUNT'))}
+                >
+                  <div className="header-account-summary">
+                    <div className="header-admin-avatar" aria-hidden="true">
+                      <ShieldCheck size={16} />
+                    </div>
+                    <div className="header-account-text">
+                      <span className="header-account-name">{currentAdmin.displayName}</span>
+                      <span className="header-admin-role-tag">
+                        {currentAdmin.role === 'HEAD_ADMIN' ? 'المشرف العام' : 'مشرف'}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={15}
+                    className={`header-account-chevron ${openMenu === 'ACCOUNT' ? 'rotated' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {openMenu === 'ACCOUNT' && (
+                  <div
+                    ref={dropdownRef}
+                    role="menu"
+                    aria-label="قائمة حساب المشرف"
+                    className="header-dropdown-menu"
+                    data-testid="header_account_menu"
+                    style={{
+                      transform: dropdownShiftX ? `translateX(${dropdownShiftX}px)` : undefined,
+                      maxHeight: dropdownMaxH ? `${dropdownMaxH}px` : undefined
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="header-dropdown-item"
+                      data-testid="account_menu_admin_panel"
+                      onClick={() => closeAndRun(onOpenAdmin)}
+                    >
+                      <ShieldCheck size={16} color="var(--championship-gold)" />
+                      <span>لوحة الإدارة</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="header-dropdown-item"
+                      data-testid="header_discord_login_btn"
+                      onClick={() => closeAndRun(onStartDiscordLogin)}
+                    >
+                      <DiscordLogoIcon size={16} />
+                      <span>ربط حساب Discord</span>
+                    </button>
+
+                    {canShowInstall && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="header-dropdown-item"
+                        data-testid="account_menu_install"
+                        onClick={() => closeAndRun(onOpenInstallPwa)}
+                      >
+                        <Download size={16} color="var(--championship-gold)" />
+                        <span>تثبيت التطبيق</span>
+                      </button>
+                    )}
+
+                    {onLogoutAdmin && (
+                      <>
+                        <div className="header-dropdown-divider" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="header-dropdown-item danger"
+                          data-testid="admin_menu_logout"
+                          onClick={() => closeAndRun(onLogoutAdmin)}
+                        >
+                          <LogOut size={16} />
+                          <span>تسجيل الخروج</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Second Row on Mobile (Unified Action Buttons) / Inline Actions on Desktop */}
+        {(!discordProfile && !(viewState.canAccessAdmin && currentAdmin)) ||
+        discordInviteUrl ||
+        (viewState.showAdminButton && currentAdmin) ||
+        (viewState.showShareButton && hasActiveTournament) ? (
+          <div
+            className="header-actions"
+            ref={!discordProfile && !(viewState.canAccessAdmin && currentAdmin) ? menuContainerRef : undefined}
+          >
+            {/* Prominent Discord Server Invite Button (when DISCORD_INVITE_URL is configured) */}
+            {discordInviteUrl && (
+              <a
+                href={discordInviteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="header-invite-btn"
+                data-testid="header_discord_invite_btn"
+                title="انضم إلى سيرفر Discord الرسمي"
+                aria-label="انضم إلى سيرفر Discord الرسمي"
+              >
+                <DiscordLogoIcon size={14} />
+                <span>سيرفر Discord</span>
+                <ExternalLink size={11} className="header-invite-ext" aria-hidden="true" />
+              </a>
+            )}
+
+            {/* Admin-only Management Button (never rendered for Guest or normal Member) */}
+            {viewState.showAdminButton && currentAdmin && (
+              <button
+                type="button"
+                onClick={() => closeAndRun(onOpenAdmin)}
+                className="header-admin-btn"
+                data-testid="header_admin_btn"
+                title="فتح لوحة الإدارة"
+              >
+                <ShieldCheck size={14} />
+                <span>الإدارة</span>
+              </button>
+            )}
+
+            {/* Compact Share Button (visible in header for Members & Admins, plus inside Guest menu on compact phones) */}
+            {viewState.showShareButton && hasActiveTournament && (
+              <button
+                type="button"
+                className="header-share-btn"
+                onClick={() => closeAndRun(onOpenExportShare)}
+                data-testid="header_share_btn"
+                title="تصدير ومشاركة النتائج"
+                aria-label="تصدير ومشاركة نتائج البطولة"
+              >
+                <Share2 size={14} />
+                <span className="header-share-label">مشاركة</span>
+              </button>
+            )}
+
+            {/* Guest (Unlinked Visitor): Clear Discord Connect CTA + Main Menu Button */}
+            {!discordProfile && !(viewState.canAccessAdmin && currentAdmin) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => closeAndRun(onStartDiscordLogin)}
+                  className="header-discord-cta"
+                  data-testid="header_discord_login_btn"
+                  title="ربط حساب Discord"
+                >
+                  <DiscordLogoIcon size={15} />
+                  <span>ربط حساب Discord</span>
+                </button>
+
+                <div className="header-dropdown-anchor">
+                  <button
+                    type="button"
+                    className={`header-menu-btn ${openMenu === 'GUEST' ? 'open' : ''}`}
+                    data-testid="header_main_menu_btn"
+                    aria-haspopup="menu"
+                    aria-expanded={openMenu === 'GUEST'}
+                    aria-label="القائمة الرئيسية"
+                    title="القائمة الرئيسية"
+                    onClick={() => setOpenMenu((prev) => (prev === 'GUEST' ? null : 'GUEST'))}
+                  >
+                    {openMenu === 'GUEST' ? <X size={18} /> : <Menu size={18} />}
+                    <span className="header-menu-btn-label">القائمة</span>
+                  </button>
+
+                  {openMenu === 'GUEST' && (
+                    <div
+                      ref={dropdownRef}
+                      role="menu"
+                      aria-label="القائمة الرئيسية"
+                      className="header-dropdown-menu"
+                      data-testid="header_main_menu"
+                      style={{
+                        transform: dropdownShiftX ? `translateX(${dropdownShiftX}px)` : undefined,
+                        maxHeight: dropdownMaxH ? `${dropdownMaxH}px` : undefined
+                      }}
+                    >
                     <div className="header-dropdown-guest-banner">
                       <div style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--championship-gold)' }}>
                         أهلاً بك في CP4 ARENA
@@ -637,6 +652,7 @@ export function TopHeader({
             </>
           )}
         </div>
+        ) : null}
       </div>
 
       {/* Tournament & Game Switcher Bar (strictly separated below top bar to prevent any overlap) */}

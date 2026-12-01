@@ -147,25 +147,34 @@ textarea {
   max-width: 1240px;
   margin: 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
   padding: 7px 0;
   transition: padding 0.18s ease;
+}
+
+.header-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  flex: 1 1 100%;
+  flex: 1 1 auto;
 }
 
 .brand-logo {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   object-fit: cover;
   border: 1.5px solid var(--championship-gold);
@@ -182,7 +191,7 @@ textarea {
 .brand-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -190,7 +199,7 @@ textarea {
 .brand-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(0.95rem, 2.3vw, 1.12rem);
+  font-size: clamp(0.88rem, 3.8vw, 1.05rem);
   font-weight: 900;
   color: var(--championship-gold);
   letter-spacing: 0.04em;
@@ -207,7 +216,7 @@ textarea {
   background: rgba(37, 99, 235, 0.18);
   border: 1px solid rgba(56, 189, 248, 0.35);
   color: var(--cyber-sky);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 700;
   white-space: nowrap;
   max-height: 24px;
@@ -216,9 +225,9 @@ textarea {
 
 .brand-subtitle {
   margin: 2px 0 0;
-  font-size: clamp(0.62rem, 1.5vw, 0.72rem);
+  font-size: clamp(0.42rem, 1.85vw, 0.58rem);
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   color: var(--text-secondary);
   line-height: 1.15;
   white-space: nowrap;
@@ -226,15 +235,52 @@ textarea {
   text-overflow: ellipsis;
 }
 
+.header-account-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+}
+
+.header-account-slot .header-dropdown-anchor {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
+  justify-content: stretch;
+  flex-wrap: nowrap;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   flex-shrink: 0;
+}
+
+.header-actions > .header-invite-btn,
+.header-actions > .header-admin-btn,
+.header-actions > .header-share-btn,
+.header-actions > .header-discord-cta {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  padding: 0 8px;
+  font-size: 0.73rem;
+}
+
+.header-actions > :only-child {
+  flex: 0 1 auto;
+  min-width: 124px;
+  max-width: 52%;
+}
+
+.header-actions > .header-dropdown-anchor {
+  flex: 0 0 auto;
 }
 
 .top-header.is-scrolled .top-header-inner {
@@ -242,8 +288,8 @@ textarea {
 }
 
 .top-header.is-scrolled .brand-logo {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
 }
 
 .top-header.is-scrolled .brand-welcome {
@@ -287,14 +333,15 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 6px 11px;
-  border-radius: 11px;
+  gap: 5px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
   border: 1px solid rgba(245, 184, 46, 0.72);
   background: linear-gradient(135deg, rgba(88, 101, 242, 0.28), rgba(245, 184, 46, 0.18));
   color: #fef3c7;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
   text-decoration: none;
   white-space: nowrap;
@@ -312,19 +359,25 @@ textarea {
   transform: scale(0.98);
 }
 
+.header-invite-ext {
+  display: none;
+  flex-shrink: 0;
+}
+
 .header-menu-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   min-width: 40px;
-  min-height: 38px;
-  padding: 6px 10px;
-  border-radius: 11px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
   border: 1px solid rgba(56, 189, 248, 0.38);
   background: rgba(22, 31, 59, 0.85);
   color: var(--text-primary);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -344,13 +397,14 @@ textarea {
   justify-content: center;
   gap: 5px;
   min-width: 38px;
-  min-height: 38px;
-  padding: 6px 9px;
-  border-radius: 11px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
   border: 1px solid rgba(56, 189, 248, 0.38);
   background: rgba(22, 31, 59, 0.78);
   color: var(--cyber-sky);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -364,7 +418,7 @@ textarea {
 }
 
 .header-share-label {
-  display: none;
+  display: inline;
 }
 
 .header-admin-btn {
@@ -372,13 +426,14 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 38px;
-  padding: 6px 11px;
-  border-radius: 11px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
   border: 1px solid rgba(245, 184, 46, 0.85);
   background: linear-gradient(135deg, rgba(245, 184, 46, 0.22), rgba(180, 120, 13, 0.16));
   color: var(--championship-gold);
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
@@ -395,13 +450,13 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  flex: 1 1 auto;
+  gap: 5px;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
   min-height: 38px;
-  padding: 4px 8px;
-  border-radius: 12px;
+  padding: 4px 7px;
+  border-radius: 11px;
   border: 1px solid rgba(56, 189, 248, 0.45);
   background: linear-gradient(135deg, rgba(22, 31, 59, 0.92), rgba(13, 20, 42, 0.95));
   color: var(--text-primary);
@@ -418,40 +473,43 @@ textarea {
 .header-account-summary {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   flex: 1;
 }
 
 .header-account-text {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
   flex: 1;
-  flex-wrap: nowrap;
 }
 
 .header-account-name {
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 800;
   color: var(--text-primary);
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
   min-width: 0;
 }
 
 .header-cp4-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
+  padding: 0 6px;
   border-radius: 999px;
   background: rgba(245, 184, 46, 0.14);
   border: 1px solid rgba(245, 184, 46, 0.5);
   color: var(--championship-gold);
-  font-size: 0.68rem;
-  line-height: 1.3;
+  font-size: 0.61rem;
+  line-height: 1.25;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -470,12 +528,13 @@ textarea {
 }
 
 .header-admin-role-tag {
-  font-size: 0.66rem;
+  font-size: 0.61rem;
   font-weight: 800;
-  padding: 1px 6px;
+  padding: 0 6px;
   border-radius: 999px;
   background: rgba(245, 184, 46, 0.16);
   color: var(--championship-gold);
+  line-height: 1.25;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -618,29 +677,124 @@ textarea {
 /* Tablet & Desktop Single-Row Top Bar */
 @media (min-width: 640px) {
   .top-header-inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     flex-wrap: nowrap;
+    gap: 12px;
     padding: 8px 0;
   }
 
+  .header-top-row {
+    display: contents;
+  }
+
   .brand-group {
+    order: 1;
     flex: 1 1 auto;
+    gap: 9px;
+  }
+
+  .brand-logo {
+    width: 36px;
+    height: 36px;
+  }
+
+  .top-header.is-scrolled .brand-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .brand-title {
+    font-size: clamp(0.95rem, 2.3vw, 1.12rem);
+  }
+
+  .brand-subtitle {
+    font-size: clamp(0.62rem, 1.5vw, 0.72rem);
+    letter-spacing: 0.04em;
   }
 
   .header-actions {
+    order: 2;
     width: auto;
+    margin-inline-start: auto;
     justify-content: flex-end;
     gap: 8px;
   }
 
-  .header-discord-cta {
+  .header-actions > .header-invite-btn,
+  .header-actions > .header-admin-btn,
+  .header-actions > .header-share-btn,
+  .header-actions > .header-discord-cta {
     flex: 0 0 auto;
+    height: auto;
+    min-height: 38px;
+    border-radius: 11px;
+    font-size: 0.78rem;
+    padding: 6px 11px;
+    overflow: visible;
+  }
+
+  .header-actions > :only-child {
+    min-width: 0;
+    max-width: none;
+  }
+
+  .header-invite-ext {
+    display: inline-flex;
+  }
+
+  .header-discord-cta {
     padding: 6px 14px;
+    font-size: 0.8rem;
+  }
+
+  .header-menu-btn {
+    height: auto;
+    min-height: 38px;
+    border-radius: 11px;
+    font-size: 0.78rem;
+    padding: 6px 10px;
+  }
+
+  .header-account-slot {
+    order: 3;
+    flex: 0 1 auto;
+    max-width: 280px;
   }
 
   .header-account-trigger {
     flex: 0 1 auto;
     max-width: 280px;
     padding: 4px 10px;
+    border-radius: 12px;
+    gap: 6px;
+  }
+
+  .header-account-summary {
+    gap: 7px;
+  }
+
+  .header-account-text {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .header-account-name {
+    font-size: 0.78rem;
+  }
+
+  .header-cp4-badge {
+    font-size: 0.68rem;
+    padding: 1px 7px;
+    line-height: 1.3;
+  }
+
+  .header-admin-role-tag {
+    font-size: 0.66rem;
+    padding: 1px 6px;
+    line-height: 1.3;
   }
 
   .header-share-label {

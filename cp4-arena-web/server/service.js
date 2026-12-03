@@ -2285,6 +2285,93 @@ export class ArenaService {
     return { ok: true, status: 200, messageAr: 'تم حذف البطولة نهائياً بنجاح.' };
   }
 
+  validatePlayerRegistration({
+    tournamentId,
+    elysiumNetId = '',
+    xeMoNetId = '',
+    avatarUrl = null,
+    authenticatedDiscordProfileId = null
+  }) {
+    const authProfileRow =
+      authenticatedDiscordProfileId != null
+        ? this.db.prepare('SELECT * FROM player_profiles WHERE id = ?').get(Number(authenticatedDiscordProfileId))
+        : null;
+
+    if (!authProfileRow || !authProfileRow.discord_user_id) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'DISCORD_AUTH_REQUIRED',
+        error: 'التسجيل في البطولات متاح عبر حساب Discord الموحد فقط. يرجى تسجيل الدخول عبر Discord أولاً.'
+      };
+    }
+
+    const cleanName = String(authProfileRow.name || '').trim();
+    if (!cleanName || cleanName.length > 50) {
+      return { ok: false, status: 400, error: 'اسم اللاعب غير صالح أو طويل جداً.' };
+    }
+
+    const tournament = mapTournament(this.db.prepare('SELECT * FROM tournaments WHERE id = ?').get(Number(tournamentId)));
+    if (!tournament) return { ok: false, status: 404, error: 'لا توجد بطولة نشطة حالياً.' };
+
+    const isPes13 = isPes13Tournament(tournament.gameTitle);
+    const cleanElysium = isPes13
+      ? ''
+      : String(elysiumNetId || '').trim() || String(authProfileRow.elysium_net_id || '').trim();
+    const cleanXeMoNet = isPes13
+      ? ''
+      : (String(xeMoNetId || '').trim() || String(authProfileRow.xemonet_id || '').trim()).slice(0, 60);
+
+    if (!isPes13) {
+      if (!cleanElysium) {
+        return { ok: false, status: 400, error: 'يرجى إدخال اسم اللاعب ومعرف ElysiumNet/ XeMoNat.' };
+      }
+      if (cleanElysium.length > 50) {
+        return { ok: false, status: 400, error: 'الاسم أو معرف ElysiumNet/ XeMoNat طويل جداً.' };
+      }
+    }
+
+    const approvedCount = this.db
+      .prepare('SELECT COUNT(*) AS c FROM players WHERE tournament_id = ? AND status = ?')
+      .get(tournament.id, PlayerStatus.APPROVED).c;
+
+    if (
+      tournament.isRegistrationClosedManual ||
+      tournament.status !== TournamentStatus.REGISTRATION_OPEN ||
+      approvedCount >= tournament.maxParticipants
+    ) {
+      return { ok: false, status: 400, error: 'تم إغلاق التسجيل لاكتمال العدد المحدد أو بدء البطولة.' };
+    }
+
+    if (!isPes13) {
+      const duplicate = this.db
+        .prepare('SELECT id FROM players WHERE tournament_id = ? AND LOWER(elysium_net_id) = LOWER(?)')
+        .get(tournament.id, cleanElysium);
+      if (duplicate) {
+        return { ok: false, status: 409, error: 'معرف ElysiumNet/ XeMoNat مسجل مسبقاً في هذه البطولة.' };
+      }
+    }
+
+    const duplicateProfileEntry = this.db
+      .prepare('SELECT id FROM players WHERE tournament_id = ? AND profile_id = ?')
+      .get(tournament.id, authProfileRow.id);
+    if (duplicateProfileEntry) {
+      return { ok: false, status: 409, error: 'حساب Discord الخاص بك مسجل مسبقاً في هذه البطولة.' };
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      authProfileRow,
+      tournament,
+      cleanName,
+      cleanElysium,
+      cleanXeMoNet,
+      resolvedAvatarUrl: authProfileRow.avatar_url ?? (avatarUrl ? String(avatarUrl).trim() : null),
+      isPes13
+    };
+  }
+
   registerPlayer({
     tournamentId,
     elysiumNetId = '',

@@ -53,6 +53,7 @@ import {
   voteMatchPredictionApi,
   walkoverMatchApi
 } from './api';
+import type { ApiError } from './api';
 import { TopHeader } from './components/TopHeader';
 import { HomeScreen, resolveCurrentDiscordPlayer } from './screens/HomeScreen';
 import { isPes13Game } from './types';
@@ -91,6 +92,9 @@ const RaceResultsModal = lazy(() =>
 );
 const RegisterPlayerModal = lazy(() =>
   import('./components/Dialogs').then((m) => ({ default: m.RegisterPlayerModal }))
+);
+const DiscordGuildRequiredModal = lazy(() =>
+  import('./components/Dialogs').then((m) => ({ default: m.DiscordGuildRequiredModal }))
 );
 const ScoreEntryModal = lazy(() =>
   import('./components/Dialogs').then((m) => ({ default: m.ScoreEntryModal }))
@@ -137,6 +141,21 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('register') === '1';
   });
+  const [pendingGuildRegistration, setPendingGuildRegistration] = useState<{
+    payload: {
+      tournamentId: number;
+      name?: string;
+      elysiumNetId: string;
+      xeMoNetId?: string;
+      avatarUrl: string | null;
+      level: PlayerLevel;
+      clubName: string;
+      useDiscordIdentity?: boolean;
+    };
+    tournamentName: string;
+    gameTitle: string;
+    inviteUrl: string | null;
+  } | null>(null);
   const [discordProfileOverride, setDiscordProfileOverride] = useState<PlayerProfile | null | undefined>(undefined);
   const [editingMatch, setEditingMatch] = useState<Match | null>(null);
   const [editingRace, setEditingRace] = useState<RaceEntry | null>(null);
@@ -416,6 +435,45 @@ export default function App() {
     }
   }
 
+  async function attemptTournamentRegistration(
+    payload: {
+      tournamentId: number;
+      name?: string;
+      elysiumNetId: string;
+      xeMoNetId?: string;
+      avatarUrl: string | null;
+      level: PlayerLevel;
+      clubName: string;
+      useDiscordIdentity?: boolean;
+    },
+    meta?: { tournamentName?: string; gameTitle?: string }
+  ): Promise<{ completed: boolean; stillNotMember?: boolean; message?: string }> {
+    try {
+      const res = await registerPlayerApi(payload);
+      if (res?.messageAr) showToast(res.messageAr);
+      await refreshState();
+      setShowRegisterModal(false);
+      setPendingGuildRegistration(null);
+      return { completed: true };
+    } catch (err) {
+      const apiErr = err as ApiError;
+      if (apiErr?.code === 'DISCORD_GUILD_MEMBERSHIP_REQUIRED') {
+        const nextInviteUrl = apiErr.inviteUrl ?? state?.discordStatus?.inviteUrl ?? null;
+        setShowRegisterModal(false);
+        setPendingGuildRegistration({
+          payload,
+          tournamentName: meta?.tournamentName ?? state?.tournament?.name ?? '',
+          gameTitle: meta?.gameTitle ?? state?.tournament?.gameTitle ?? '',
+          inviteUrl: nextInviteUrl
+        });
+        return { completed: false, stillNotMember: true, message: apiErr.message };
+      }
+      const msg = err instanceof Error ? err.message : 'تعذر تنفيذ العملية.';
+      showToast(msg);
+      throw err;
+    }
+  }
+
   const playersById = useMemo(
     () => new Map((state?.players || []).map((p) => [p.id, p])),
     [state?.players]
@@ -500,9 +558,9 @@ export default function App() {
                   onDirectRegisterSaved={async () => {
                     if (!state.tournament || !activeDiscordProfile) return;
                     const hideIds = isPes13Game(state.tournament.gameTitle);
-                    await runAction(() =>
-                      registerPlayerApi({
-                        tournamentId: state.tournament!.id,
+                    await attemptTournamentRegistration(
+                      {
+                        tournamentId: state.tournament.id,
                         name: activeDiscordProfile.name,
                         elysiumNetId: hideIds ? '' : activeDiscordProfile.elysiumNetId,
                         xeMoNetId: hideIds ? '' : (activeDiscordProfile.xeMoNetId || ''),
@@ -510,7 +568,11 @@ export default function App() {
                         level: 'INTERMEDIATE',
                         clubName: '',
                         useDiscordIdentity: true
-                      })
+                      },
+                      {
+                        tournamentName: state.tournament.name,
+                        gameTitle: state.tournament.gameTitle
+                      }
                     );
                   }}
                   onOpenRegister={() => setShowRegisterModal(true)}
@@ -824,14 +886,33 @@ export default function App() {
             clubName: string;
             useDiscordIdentity?: boolean;
           }) => {
-            await runAction(() =>
-              registerPlayerApi({
+            await attemptTournamentRegistration(
+              {
                 tournamentId: state.tournament!.id,
                 ...payload
-              })
+              },
+              {
+                tournamentName: state.tournament!.name,
+                gameTitle: state.tournament!.gameTitle
+              }
             );
-            setShowRegisterModal(false);
           }}
+        />
+      )}
+
+      {pendingGuildRegistration && (
+        <DiscordGuildRequiredModal
+          gameTitle={pendingGuildRegistration.gameTitle}
+          tournamentName={pendingGuildRegistration.tournamentName}
+          discordProfile={activeDiscordProfile}
+          inviteUrl={pendingGuildRegistration.inviteUrl ?? state?.discordStatus?.inviteUrl ?? null}
+          onVerifyAndComplete={() =>
+            attemptTournamentRegistration(pendingGuildRegistration.payload, {
+              tournamentName: pendingGuildRegistration.tournamentName,
+              gameTitle: pendingGuildRegistration.gameTitle
+            })
+          }
+          onClose={() => setPendingGuildRegistration(null)}
         />
       )}
 

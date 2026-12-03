@@ -421,6 +421,215 @@ export function RegisterPlayerModal({
   );
 }
 
+export function DiscordGuildRequiredModal({
+  gameTitle,
+  tournamentName,
+  discordProfile = null,
+  inviteUrl = null,
+  onVerifyAndComplete,
+  onClose
+}: {
+  gameTitle: string;
+  tournamentName: string;
+  discordProfile?: PlayerProfile | null;
+  inviteUrl?: string | null;
+  onVerifyAndComplete: () => Promise<{ completed: boolean; stillNotMember?: boolean; message?: string }>;
+  onClose: () => void;
+}) {
+  const [verifying, setVerifying] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+
+  async function handleVerifyClick() {
+    setVerifying(true);
+    setStatusMessage('');
+    try {
+      const result = await onVerifyAndComplete();
+      if (!result.completed) {
+        setStatusMessage(
+          result.message ||
+            'لم نجد حسابك داخل سيرفر Discord بعد. يرجى الضغط على زر الانضمام أعلاه وإتمام الدخول للسيرفر ثم الضغط على «تحقق من الانضمام».'
+        );
+      }
+    } catch (e2) {
+      setStatusMessage(e2 instanceof Error ? e2.message : 'تعذر التحقق من الانضمام حالياً.');
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-panel modal-panel-sheet"
+        onClick={(e) => e.stopPropagation()}
+        data-testid="discord_guild_required_modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="guild_required_title"
+      >
+        <div className="modal-sheet-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 11,
+                background: 'rgba(245, 184, 46, 0.16)',
+                border: '1px solid rgba(245, 184, 46, 0.5)',
+                color: 'var(--championship-gold)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
+            >
+              <AlertTriangle size={19} />
+            </div>
+            <div>
+              <h2
+                id="guild_required_title"
+                style={{ margin: 0, color: 'var(--championship-gold)', fontSize: '1.05rem', fontWeight: 900 }}
+              >
+                مطلوب الانضمام إلى سيرفر Discord
+              </h2>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                {tournamentName ? `${tournamentName} • ` : ''}
+                {gameTitle}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label="إغلاق"
+            data-testid="guild_required_close_btn"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="modal-sheet-body">
+          <div
+            className="arena-subcard stack-col"
+            style={{
+              gap: 10,
+              borderColor: 'rgba(88, 101, 242, 0.65)',
+              background: 'linear-gradient(135deg, rgba(88, 101, 242, 0.16), rgba(15, 23, 42, 0.72))',
+              padding: 14
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#E0E7FF', fontWeight: 800, fontSize: '0.9rem' }}>
+              <DiscordLogoIcon size={18} />
+              <span>الانضمام إلى السيرفر شرط إجباري لإتمام التسجيل</span>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.7 }}>
+              لم نتمكن من إتمام تسجيلك لأن حساب Discord الخاص بك غير منضم إلى سيرفر CP4 ARENA الرسمي بعد.
+              الانضمام إلى السيرفر مطلوب لتنظيم المباريات، التنسيق المباشر مع الخصوم، واستلام إشعارات المواعيد والنتائج.
+            </p>
+          </div>
+
+          {discordProfile && (
+            <div
+              className="arena-subcard"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '10px 12px',
+                borderColor: 'rgba(56, 189, 248, 0.35)'
+              }}
+            >
+              <PlayerAvatar avatarUrl={discordProfile.avatarUrl} name={discordProfile.name} size={38} />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                  {discordProfile.name}
+                </div>
+                <div className="score-num" style={{ fontSize: '0.74rem', color: 'var(--cyber-sky)' }}>
+                  {discordProfile.cp4Id}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {inviteUrl ? (
+            <a
+              href={inviteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn"
+              data-testid="guild_required_join_btn"
+              style={{
+                width: '100%',
+                justifyContent: 'space-between',
+                textDecoration: 'none',
+                background: 'linear-gradient(135deg, #5865F2, #3B82F6)',
+                borderColor: 'rgba(165, 180, 252, 0.75)',
+                color: '#FFFFFF',
+                fontWeight: 900,
+                padding: '11px 14px',
+                boxShadow: '0 6px 18px rgba(88, 101, 242, 0.34)'
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <DiscordLogoIcon size={18} />
+                <span>انضم إلى سيرفر Discord الآن</span>
+              </span>
+              <ExternalLink size={16} aria-hidden="true" />
+            </a>
+          ) : (
+            <div
+              className="arena-subcard"
+              style={{
+                borderColor: 'rgba(245, 184, 46, 0.45)',
+                color: 'var(--championship-gold)',
+                fontSize: '0.8rem',
+                fontWeight: 700
+              }}
+            >
+              رابط دعوة سيرفر Discord غير مضبوط على الخادم حالياً (DISCORD_INVITE_URL). يرجى الانضمام عبر دعوة المشرفين ثم الضغط على «تحقق من الانضمام».
+            </div>
+          )}
+
+          {statusMessage && (
+            <div
+              className="arena-subcard"
+              data-testid="guild_required_status_msg"
+              style={{
+                borderColor: 'rgba(239, 68, 68, 0.55)',
+                background: 'rgba(239, 68, 68, 0.12)',
+                color: '#FCA5A5',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                lineHeight: 1.6
+              }}
+            >
+              {statusMessage}
+            </div>
+          )}
+        </div>
+
+        <div className="modal-sheet-footer" style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            className="btn btn-gold"
+            style={{ flex: 1, fontWeight: 900 }}
+            disabled={verifying}
+            onClick={handleVerifyClick}
+            data-testid="guild_required_verify_btn"
+          >
+            <CheckCircle2 size={17} />
+            <span>{verifying ? 'جاري التحقق وإكمال التسجيل...' : 'تحقق من الانضمام'}</span>
+          </button>
+          <button type="button" className="btn btn-outline" onClick={onClose} disabled={verifying}>
+            إلغاء
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ScoreEntryModal({
   match,
   player1,

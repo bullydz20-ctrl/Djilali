@@ -338,10 +338,54 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
   function getDiscordStatus() {
     const base = activeDiscordAdapter.getStatus() || {};
     const inviteUrl = base.inviteUrl !== undefined ? base.inviteUrl : resolveDiscordInviteUrl();
+    const guildConfigured =
+      base.guildConfigured !== undefined
+        ? Boolean(base.guildConfigured)
+        : Boolean(base.botConfigured && base.guildIdConfigured);
     return {
       ...base,
+      guildConfigured,
       inviteUrl: inviteUrl || null,
       inviteConfigured: Boolean(inviteUrl)
+    };
+  }
+
+  async function verifyDiscordGuildMembership(discordUserId) {
+    const status = getDiscordStatus();
+    if (!status.guildConfigured || typeof activeDiscordAdapter?.checkGuildMember !== 'function') {
+      return {
+        enforced: false,
+        ok: true,
+        isMember: true,
+        inviteUrl: status.inviteUrl
+      };
+    }
+    const check = await activeDiscordAdapter.checkGuildMember(discordUserId);
+    if (!check?.ok) {
+      return {
+        enforced: true,
+        ok: false,
+        isMember: false,
+        code: 'DISCORD_GUILD_CHECK_FAILED',
+        inviteUrl: status.inviteUrl,
+        error: 'تعذر التحقق من وجود حسابك داخل سيرفر Discord حالياً. يرجى المحاولة مرة أخرى.'
+      };
+    }
+    if (!check.isMember) {
+      return {
+        enforced: true,
+        ok: false,
+        isMember: false,
+        code: 'DISCORD_GUILD_MEMBERSHIP_REQUIRED',
+        inviteUrl: status.inviteUrl,
+        error: 'يجب الانضمام إلى سيرفر Discord الرسمي أولاً لإتمام التسجيل في البطولة وتنظيم المباريات.'
+      };
+    }
+    return {
+      enforced: true,
+      ok: true,
+      isMember: true,
+      inviteUrl: status.inviteUrl
     };
   }
 
@@ -575,6 +619,35 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
     }
   });
 
+  app.get('/api/discord/guild-membership', async (req, res) => {
+    const authDiscordProfile = resolveAuthenticatedDiscordProfile(req);
+    if (!authDiscordProfile) {
+      return res.status(401).json({
+        ok: false,
+        code: 'DISCORD_AUTH_REQUIRED',
+        error: 'يرجى تسجيل الدخول عبر حساب Discord أولاً.'
+      });
+    }
+    const status = getDiscordStatus();
+    const check = await verifyDiscordGuildMembership(authDiscordProfile.discordUserId);
+    if (!check.ok && check.code === 'DISCORD_GUILD_CHECK_FAILED') {
+      return res.status(502).json({
+        ok: false,
+        required: true,
+        isMember: false,
+        code: check.code,
+        inviteUrl: status.inviteUrl,
+        error: check.error
+      });
+    }
+    return res.json({
+      ok: true,
+      required: Boolean(check.enforced),
+      isMember: Boolean(check.isMember),
+      inviteUrl: status.inviteUrl
+    });
+  });
+
   app.get('/api/player-profiles', (req, res) => {
     const out = service.listPlayerProfiles(getBearerToken(req));
     if (!out.ok) return res.status(out.status).json({ error: out.error });
@@ -677,7 +750,7 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
     res.status(out.status).json({ ...out, restoredMedia });
   });
 
-  // Unified Discord-only player registration
+  // Unified Discord-only player registration (with mandatory Discord guild membership check)
   app.post('/api/players/register', async (req, res) => {
     const authDiscordProfile = resolveAuthenticatedDiscordProfile(req);
     if (!authDiscordProfile) {
@@ -687,10 +760,25 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
         error: 'التسجيل في البطولات متاح عبر حساب Discord الموحد فقط. يرجى تسجيل الدخول عبر Discord أولاً.'
       });
     }
-    const out = service.registerPlayer({
+    const regParams = {
       ...(req.body || {}),
       authenticatedDiscordProfileId: authDiscordProfile.id
-    });
+    };
+    const validation = service.validatePlayerRegistration(regParams);
+    if (!validation.ok) {
+      return res.status(validation.status).json({ error: validation.error, code: validation.code });
+    }
+    const guildCheck = await verifyDiscordGuildMembership(authDiscordProfile.discordUserId);
+    if (!guildCheck.ok) {
+      const httpStatus = guildCheck.code === 'DISCORD_GUILD_CHECK_FAILED' ? 502 : 403;
+      return res.status(httpStatus).json({
+        ok: false,
+        code: guildCheck.code,
+        inviteUrl: guildCheck.inviteUrl,
+        error: guildCheck.error
+      });
+    }
+    const out = service.registerPlayer(regParams);
     if (!out.ok) return res.status(out.status).json({ error: out.error, code: out.code });
     const { notificationMeta, ...publicPayload } = out;
     await syncCloud();

@@ -373,6 +373,48 @@ export function createDefaultDiscordAdapter() {
         .sort((a, b) => a.displayName.localeCompare(b.displayName, 'ar'));
     },
 
+    async checkGuildMember(discordUserId) {
+      const botToken = String(process.env.DISCORD_BOT_TOKEN || '').trim();
+      const guildId = String(process.env.DISCORD_GUILD_ID || '').trim();
+      const cleanUserId = normalizeDiscordUserId(discordUserId);
+      if (!botToken || !guildId || !isValidDiscordUserId(cleanUserId)) {
+        return { ok: false, configured: false, isMember: false, error: 'DISCORD_BOT_UNCONFIGURED' };
+      }
+
+      try {
+        const res = await fetch(
+          `${DISCORD_API_BASE}/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(cleanUserId)}`,
+          {
+            headers: {
+              Authorization: `Bot ${botToken}`
+            }
+          }
+        );
+        if (res.status === 200) {
+          return { ok: true, configured: true, isMember: true, status: 200 };
+        }
+        if (res.status === 404) {
+          return { ok: true, configured: true, isMember: false, status: 404 };
+        }
+        console.warn(`[CP4 Discord Bot] Failed to check guild member ${cleanUserId}: HTTP ${res.status}`);
+        return {
+          ok: false,
+          configured: true,
+          isMember: false,
+          status: res.status,
+          error: 'DISCORD_GUILD_CHECK_FAILED'
+        };
+      } catch (err) {
+        console.warn('[CP4 Discord Bot] Guild member check error:', err?.message || err);
+        return {
+          ok: false,
+          configured: true,
+          isMember: false,
+          error: err?.message || 'DISCORD_GUILD_CHECK_FAILED'
+        };
+      }
+    },
+
     async sendChannelMessage({ channelId, content, embeds, allowedMentions } = {}) {
       const botToken = String(process.env.DISCORD_BOT_TOKEN || '').trim();
       const cleanChannelId = normalizeDiscordUserId(channelId);

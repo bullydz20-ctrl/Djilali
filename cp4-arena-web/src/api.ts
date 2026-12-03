@@ -99,6 +99,7 @@ async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T>
     const err = new Error(data.error || 'حدث خطأ أثناء الاتصال بالخادم.') as ApiError;
     err.status = res.status;
     err.code = data.code;
+    err.inviteUrl = data.inviteUrl ?? null;
     err.existingProfile = data.existingProfile;
     err.lockoutState = data.lockoutState;
     throw err;
@@ -109,6 +110,7 @@ async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T>
 export interface ApiError extends Error {
   status?: number;
   code?: string;
+  inviteUrl?: string | null;
   existingProfile?: PlayerProfile;
   lockoutState?: LockoutState;
 }
@@ -336,6 +338,12 @@ export async function linkPlayerDiscordApi(
 
 export async function fetchDiscordGuildMembersApi() {
   return apiRequest<{ ok: boolean; members: DiscordGuildMember[]; count: number }>('/api/discord/guild-members');
+}
+
+export async function checkDiscordGuildMembershipApi() {
+  return apiRequest<{ ok: boolean; required: boolean; isMember: boolean; inviteUrl: string | null }>(
+    '/api/discord/guild-membership'
+  );
 }
 
 export async function fetchPlayerProfilesApi() {

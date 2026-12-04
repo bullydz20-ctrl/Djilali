@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { GitBranch, Home, LayoutGrid, Shield, Users } from 'lucide-react';
 import {
   adminAddPlayerApi,
@@ -11,6 +11,7 @@ import {
   createSubAdminApi,
   createTournamentApi,
   crownChampionApi,
+  deleteFriendlyMatchApi,
   deletePlayerApi,
   deleteRaceApi,
   deleteSubAdminApi,
@@ -67,49 +68,82 @@ import type {
   RaceEntry
 } from './types';
 
-const PlayersScreen = lazy(() => import('./screens/PlayersScreen').then((m) => ({ default: m.PlayersScreen })));
-const GroupsScreen = lazy(() => import('./screens/GroupsScreen').then((m) => ({ default: m.GroupsScreen })));
-const BracketScreen = lazy(() => import('./screens/BracketScreen').then((m) => ({ default: m.BracketScreen })));
-const AdminScreen = lazy(() => import('./screens/AdminScreen').then((m) => ({ default: m.AdminScreen })));
+const loadPlayersScreen = () => import('./screens/PlayersScreen');
+const loadGroupsScreen = () => import('./screens/GroupsScreen');
+const loadBracketScreen = () => import('./screens/BracketScreen');
+const loadAdminScreen = () => import('./screens/AdminScreen');
+const loadDialogsModule = () => import('./components/Dialogs');
+const loadFriendlyMatchModal = () => import('./components/FriendlyMatchModal');
+
+const PlayersScreen = lazy(() => loadPlayersScreen().then((m) => ({ default: m.PlayersScreen })));
+const GroupsScreen = lazy(() => loadGroupsScreen().then((m) => ({ default: m.GroupsScreen })));
+const BracketScreen = lazy(() => loadBracketScreen().then((m) => ({ default: m.BracketScreen })));
+const AdminScreen = lazy(() => loadAdminScreen().then((m) => ({ default: m.AdminScreen })));
 
 const DisputeMatchModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.DisputeMatchModal }))
+  loadDialogsModule().then((m) => ({ default: m.DisputeMatchModal }))
 );
 const ExportShareModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.ExportShareModal }))
+  loadDialogsModule().then((m) => ({ default: m.ExportShareModal }))
 );
 const InstallPwaModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.InstallPwaModal }))
+  loadDialogsModule().then((m) => ({ default: m.InstallPwaModal }))
 );
 const MatchReminderModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.MatchReminderModal }))
+  loadDialogsModule().then((m) => ({ default: m.MatchReminderModal }))
 );
 const PlayerProfileModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.PlayerProfileModal }))
+  loadDialogsModule().then((m) => ({ default: m.PlayerProfileModal }))
 );
 const RaceResultsModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.RaceResultsModal }))
+  loadDialogsModule().then((m) => ({ default: m.RaceResultsModal }))
 );
 const RegisterPlayerModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.RegisterPlayerModal }))
+  loadDialogsModule().then((m) => ({ default: m.RegisterPlayerModal }))
 );
 const DiscordGuildRequiredModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.DiscordGuildRequiredModal }))
+  loadDialogsModule().then((m) => ({ default: m.DiscordGuildRequiredModal }))
 );
 const ScoreEntryModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.ScoreEntryModal }))
+  loadDialogsModule().then((m) => ({ default: m.ScoreEntryModal }))
 );
 const AccountProfileModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.AccountProfileModal }))
+  loadDialogsModule().then((m) => ({ default: m.AccountProfileModal }))
 );
 const AccountSettingsModal = lazy(() =>
-  import('./components/Dialogs').then((m) => ({ default: m.AccountSettingsModal }))
+  loadDialogsModule().then((m) => ({ default: m.AccountSettingsModal }))
 );
 const FriendlyMatchModal = lazy(() =>
-  import('./components/FriendlyMatchModal').then((m) => ({ default: m.FriendlyMatchModal }))
+  loadFriendlyMatchModal().then((m) => ({ default: m.FriendlyMatchModal }))
 );
 
 type TabKey = 'HOME' | 'PLAYERS' | 'GROUPS' | 'BRACKET' | 'ADMIN';
+
+const prefetchedChunks = new Set<string>();
+
+function prefetchTabChunk(tab: TabKey) {
+  if (prefetchedChunks.has(tab)) return;
+  prefetchedChunks.add(tab);
+  if (tab === 'PLAYERS') void loadPlayersScreen().catch(() => prefetchedChunks.delete(tab));
+  else if (tab === 'GROUPS') void loadGroupsScreen().catch(() => prefetchedChunks.delete(tab));
+  else if (tab === 'BRACKET') void loadBracketScreen().catch(() => prefetchedChunks.delete(tab));
+  else if (tab === 'ADMIN') void loadAdminScreen().catch(() => prefetchedChunks.delete(tab));
+}
+
+function prefetchAllSecondaryChunks() {
+  prefetchTabChunk('PLAYERS');
+  prefetchTabChunk('GROUPS');
+  prefetchTabChunk('BRACKET');
+  prefetchTabChunk('ADMIN');
+  if (!prefetchedChunks.has('DIALOGS')) {
+    prefetchedChunks.add('DIALOGS');
+    void loadDialogsModule().catch(() => prefetchedChunks.delete('DIALOGS'));
+  }
+  if (!prefetchedChunks.has('FRIENDLY')) {
+    prefetchedChunks.add('FRIENDLY');
+    void loadFriendlyMatchModal().catch(() => prefetchedChunks.delete('FRIENDLY'));
+  }
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -171,6 +205,7 @@ export default function App() {
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
 
+  const [, startTransition] = useTransition();
   const firedRemindersRef = useRef<Set<number>>(new Set());
   const toastTimerRef = useRef<number | null>(null);
   const activeTidRef = useRef<number | null>(selectedTournamentId);
@@ -178,6 +213,7 @@ export default function App() {
 
   const refreshInFlightRef = useRef(false);
   const pendingRefreshRef = useRef<{ queued: boolean; overrideTid?: number | null }>({ queued: false });
+  const tournamentStateCacheRef = useRef<Map<number, ArenaState>>(new Map());
   const lastAutoBackupAtRef = useRef(0);
   const autoBackupTimerRef = useRef<number | null>(null);
 
@@ -204,6 +240,12 @@ export default function App() {
         }
       }
       const next = await fetchArenaState(tid, savedUsername || null);
+      if (next.tournament?.id) {
+        tournamentStateCacheRef.current.set(next.tournament.id, next);
+      }
+      if (tid != null && activeTidRef.current != null && tid !== activeTidRef.current) {
+        return;
+      }
       if (next.currentAdmin) {
         setLastAdminUsername(next.currentAdmin.username);
       } else if (getAuthToken()) {
@@ -257,6 +299,21 @@ export default function App() {
     refreshState(selectedTournamentId);
   }, [selectedTournamentId, refreshState]);
 
+  // Warm up lazy screen & modal chunks on browser idle after first data paint
+  useEffect(() => {
+    if (!state || typeof window === 'undefined') return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(() => prefetchAllSecondaryChunks(), { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(prefetchAllSecondaryChunks, 250);
+    return () => window.clearTimeout(timer);
+  }, [Boolean(state)]);
+
   // Cross-device real-time synchronization via Server-Sent Events (debounced to coalesce bursts)
   useEffect(() => {
     const es = new EventSource('/api/events');
@@ -265,6 +322,7 @@ export default function App() {
       try {
         const parsed = JSON.parse(ev.data);
         if (parsed.type && parsed.type !== 'connected') {
+          tournamentStateCacheRef.current.clear();
           if (debounceTimer) window.clearTimeout(debounceTimer);
           debounceTimer = window.setTimeout(() => {
             refreshState();
@@ -415,12 +473,30 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [state?.matchReminders, showToast]);
 
-  const selectTournament = (id: number) => {
-    setSelectedTournamentId(id);
-    const url = new URL(window.location.href);
-    url.searchParams.set('t', String(id));
-    window.history.replaceState({}, '', url.toString());
-  };
+  const navigateTab = useCallback(
+    (tab: TabKey) => {
+      prefetchTabChunk(tab);
+      if (tab === activeTab) return;
+      startTransition(() => {
+        setActiveTab(tab);
+      });
+    },
+    [activeTab, startTransition]
+  );
+
+  const selectTournament = useCallback(
+    (id: number) => {
+      const cached = tournamentStateCacheRef.current.get(id);
+      startTransition(() => {
+        if (cached) setState(cached);
+        setSelectedTournamentId(id);
+      });
+      const url = new URL(window.location.href);
+      url.searchParams.set('t', String(id));
+      window.history.replaceState({}, '', url.toString());
+    },
+    [startTransition]
+  );
 
   async function runAction<T extends { messageAr?: string }>(fn: () => Promise<T>): Promise<T> {
     try {
@@ -498,8 +574,8 @@ export default function App() {
         activeTournamentId={state?.tournament?.id ?? selectedTournamentId}
         activeTab={activeTab}
         onSelectTournament={selectTournament}
-        onNavigateTab={(tab) => setActiveTab(tab)}
-        onOpenAdmin={() => setActiveTab('ADMIN')}
+        onNavigateTab={navigateTab}
+        onOpenAdmin={() => navigateTab('ADMIN')}
         onLogoutAdmin={async () => {
           await logoutAdminApi();
           showToast('تم تسجيل الخروج من لوحة المشرف.');
@@ -523,7 +599,9 @@ export default function App() {
               key={item.key}
               type="button"
               className={`rail-btn ${activeTab === item.key ? 'active' : ''}`}
-              onClick={() => setActiveTab(item.key)}
+              onPointerEnter={() => prefetchTabChunk(item.key)}
+              onFocus={() => prefetchTabChunk(item.key)}
+              onClick={() => navigateTab(item.key)}
             >
               {item.icon}
               <span>{item.label}</span>
@@ -605,7 +683,7 @@ export default function App() {
                   onOpenDispute={(m) => setDisputeMatch(m)}
                   onOpenPlayerProfile={(p) => setProfilePlayer(p)}
                   onCelebrateChampion={() => showToast('🏆 تحية كبيرة لبطل البطولة!')}
-                  onOpenAdmin={() => setActiveTab('ADMIN')}
+                  onOpenAdmin={() => navigateTab('ADMIN')}
                   onOpenSubmitFriendly={() => setShowFriendlyModal(true)}
                   onCreateRace={async (payload) => {
                     if (!state.tournament) return;
@@ -838,6 +916,9 @@ export default function App() {
                   onReviewFriendlyMatch={async (matchId, payload) => {
                     await runAction(() => reviewFriendlyMatchApi(matchId, payload));
                   }}
+                  onDeleteRejectedFriendlyMatch={async (matchId) => {
+                    await runAction(() => deleteFriendlyMatchApi(matchId));
+                  }}
                   onNotify={showToast}
                 />
               )}
@@ -856,7 +937,9 @@ export default function App() {
               key={item.key}
               type="button"
               className={`bottom-nav-btn ${active ? 'active' : ''}`}
-              onClick={() => setActiveTab(item.key)}
+              onTouchStart={() => prefetchTabChunk(item.key)}
+              onPointerEnter={() => prefetchTabChunk(item.key)}
+              onClick={() => navigateTab(item.key)}
             >
               <span className="bottom-nav-icon-wrap">{item.icon}</span>
               <span>{item.label}</span>

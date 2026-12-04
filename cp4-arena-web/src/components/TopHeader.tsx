@@ -225,6 +225,8 @@ export function TopHeader({
               src="/images/community-logo.jpg"
               alt="شعار CP4 ARENA"
               className="brand-logo"
+              decoding="async"
+              fetchPriority="high"
             />
             <div className="brand-copy">
               <div className="brand-title-row">

@@ -573,6 +573,57 @@ test('Friendly matches submission, admin review, per-game «ضحاياك» thres
 
     const afterRestoreState = await api(srv.baseUrl, '/api/state');
     assert.equal(afterRestoreState.json.victimsAchievements.length, 2);
+
+    // 8. Admin can delete REJECTED friendly matches only (never PENDING or APPROVED, never non-admin)
+    const approvedId = subFifa1Retry.json.friendlyMatch.id;
+    const unauthDelete = await api(srv.baseUrl, `/api/friendly-matches/${fm1Id}`, {
+      method: 'DELETE',
+      cookie: cookieA
+    });
+    assert.equal(unauthDelete.status, 401);
+
+    const deleteApproved = await api(srv.baseUrl, `/api/friendly-matches/${approvedId}`, {
+      method: 'DELETE',
+      token: headToken
+    });
+    assert.equal(deleteApproved.status, 400);
+    assert.equal(deleteApproved.json.code, 'ONLY_REJECTED_FRIENDLY_MATCH_DELETABLE');
+
+    const pendingSubmit = await api(srv.baseUrl, '/api/friendly-matches', {
+      method: 'POST',
+      cookie: cookieA,
+      body: {
+        gameTitle: 'FIFA 22',
+        opponentProfileId: profileB.id,
+        score1: 1,
+        score2: 1,
+        matchDate: '2026-11-28'
+      }
+    });
+    assert.equal(pendingSubmit.status, 201);
+    const deletePending = await api(srv.baseUrl, `/api/friendly-matches/${pendingSubmit.json.friendlyMatch.id}`, {
+      method: 'DELETE',
+      token: headToken
+    });
+    assert.equal(deletePending.status, 400);
+    assert.equal(deletePending.json.code, 'ONLY_REJECTED_FRIENDLY_MATCH_DELETABLE');
+
+    const deleteRejected = await api(srv.baseUrl, `/api/friendly-matches/${fm1Id}`, {
+      method: 'DELETE',
+      token: headToken
+    });
+    assert.equal(deleteRejected.status, 200);
+    assert.equal(deleteRejected.json.deletedId, fm1Id);
+
+    const afterDeleteAdminState = await api(srv.baseUrl, '/api/state', { token: headToken });
+    assert.equal(
+      afterDeleteAdminState.json.friendlyMatches.some((m) => m.id === fm1Id),
+      false,
+      'Deleted rejected friendly match must be removed from friendlyMatches'
+    );
+    assert.ok(
+      afterDeleteAdminState.json.auditLogs.some((log) => log.actionType === 'DELETE_REJECTED_FRIENDLY_MATCH')
+    );
   } finally {
     await srv.close();
   }
@@ -581,6 +632,7 @@ test('Friendly matches submission, admin review, per-game «ضحاياك» thres
 test('FriendlyMatchModal and modal CSS use mobile-safe dvh sheet rules instead of vh clipping', () => {
   const modalSrc = fs.readFileSync(path.resolve('src/components/FriendlyMatchModal.tsx'), 'utf8');
   const cssSrc = fs.readFileSync(path.resolve('src/styles/theme.css'), 'utf8');
+  const adminTabSrc = fs.readFileSync(path.resolve('src/screens/AdminFriendlyMatchesTab.tsx'), 'utf8');
   assert.equal(modalSrc.includes('92vh'), false);
   assert.ok(modalSrc.includes('modal-panel-sheet'));
   assert.ok(modalSrc.includes('modal-sheet-header'));
@@ -588,5 +640,7 @@ test('FriendlyMatchModal and modal CSS use mobile-safe dvh sheet rules instead o
   assert.ok(modalSrc.includes('modal-sheet-footer'));
   assert.ok(cssSrc.includes('100dvh - 16px'));
   assert.ok(cssSrc.includes('overscroll-behavior: contain'));
+  assert.ok(adminTabSrc.includes("fm.status === 'REJECTED' && onDeleteRejectedFriendlyMatch"));
+  assert.ok(adminTabSrc.includes('friendly_delete_confirm_btn_'));
 });
 

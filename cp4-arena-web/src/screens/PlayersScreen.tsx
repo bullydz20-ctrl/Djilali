@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Lock, Search, Shield, UserPlus, Users } from 'lucide-react';
 import { EmptyStatePanel, PlayerAvatar } from '../components/PlayerAvatar';
 import { DiscordLogoIcon } from '../components/TopHeader';
@@ -19,29 +19,41 @@ export function PlayersScreen({
   onOpenPlayerProfile: (player: Player) => void;
 }) {
   const [search, setSearch] = useState('');
-  const statsById = new Map(state.playerStats.map((s) => [s.player.id, s]));
-  const seasonByProfileId = new Map(
-    (state.seasonLeaderboard || [])
-      .filter((s) => s.profileId != null)
-      .map((s) => [s.profileId as number, s])
+  const statsById = useMemo(
+    () => new Map(state.playerStats.map((s) => [s.player.id, s])),
+    [state.playerStats]
   );
-  const seasonByElysium = new Map(
-    (state.seasonLeaderboard || [])
-      .filter((s) => Boolean(s.elysiumNetId?.trim()))
-      .map((s) => [s.elysiumNetId.trim().toLowerCase(), s])
+  const seasonByProfileId = useMemo(
+    () =>
+      new Map(
+        (state.seasonLeaderboard || [])
+          .filter((s) => s.profileId != null)
+          .map((s) => [s.profileId as number, s])
+      ),
+    [state.seasonLeaderboard]
+  );
+  const seasonByElysium = useMemo(
+    () =>
+      new Map(
+        (state.seasonLeaderboard || [])
+          .filter((s) => Boolean(s.elysiumNetId?.trim()))
+          .map((s) => [s.elysiumNetId.trim().toLowerCase(), s])
+      ),
+    [state.seasonLeaderboard]
   );
   const unit = state.tournament?.scoreUnitLabel || 'نقطة';
   const hideNetworkIds = isPes13Game(state.tournament?.gameTitle);
 
-  const q = search.trim().toLowerCase();
-  const filtered = q
-    ? state.approvedPlayers.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          (!hideNetworkIds && p.elysiumNetId.toLowerCase().includes(q)) ||
-          p.clubName.toLowerCase().includes(q)
-      )
-    : state.approvedPlayers;
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return state.approvedPlayers;
+    return state.approvedPlayers.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (!hideNetworkIds && p.elysiumNetId.toLowerCase().includes(q)) ||
+        p.clubName.toLowerCase().includes(q)
+    );
+  }, [search, state.approvedPlayers, hideNetworkIds]);
 
   return (
     <div className="stack-col">

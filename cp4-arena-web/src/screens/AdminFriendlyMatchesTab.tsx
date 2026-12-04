@@ -1,22 +1,25 @@
 import { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Eye, Gamepad2, Swords, X, XCircle } from 'lucide-react';
+import { Calendar, CheckCircle2, Eye, Gamepad2, Swords, Trash2, X, XCircle } from 'lucide-react';
 import { EmptyStatePanel, PlayerAvatar } from '../components/PlayerAvatar';
 import type { FriendlyMatch, FriendlyMatchStatus } from '../types';
 
 export function AdminFriendlyMatchesTab({
   friendlyMatches,
-  onReviewFriendlyMatch
+  onReviewFriendlyMatch,
+  onDeleteRejectedFriendlyMatch
 }: {
   friendlyMatches: FriendlyMatch[];
   onReviewFriendlyMatch: (
     matchId: number,
     payload: { action: 'APPROVE' | 'REJECT'; reviewNote?: string; score1?: number; score2?: number }
   ) => Promise<void>;
+  onDeleteRejectedFriendlyMatch?: (matchId: number) => Promise<void>;
 }) {
   const [filter, setFilter] = useState<'ALL' | FriendlyMatchStatus>('PENDING');
   const [scoreEdits, setScoreEdits] = useState<Record<number, { score1: string; score2: string }>>({});
   const [notesById, setNotesById] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [errorById, setErrorById] = useState<Record<number, string>>({});
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -72,6 +75,23 @@ export function AdminFriendlyMatchesTab({
       setErrorById((prev) => ({
         ...prev,
         [fm.id]: err instanceof Error ? err.message : 'تعذر تنفيذ المراجعة.'
+      }));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDeleteRejected(fm: FriendlyMatch) {
+    if (!onDeleteRejectedFriendlyMatch || fm.status !== 'REJECTED') return;
+    setErrorById((prev) => ({ ...prev, [fm.id]: '' }));
+    setBusyId(fm.id);
+    try {
+      await onDeleteRejectedFriendlyMatch(fm.id);
+      setConfirmDeleteId((curr) => (curr === fm.id ? null : curr));
+    } catch (err) {
+      setErrorById((prev) => ({
+        ...prev,
+        [fm.id]: err instanceof Error ? err.message : 'تعذر حذف المواجهة المرفوضة.'
       }));
     } finally {
       setBusyId(null);
@@ -321,6 +341,63 @@ export function AdminFriendlyMatchesTab({
                     <span>رفض مع السبب</span>
                   </button>
                 </div>
+
+                {fm.status === 'REJECTED' && onDeleteRejectedFriendlyMatch && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      paddingTop: 6,
+                      borderTop: '1px dashed rgba(239, 68, 68, 0.35)'
+                    }}
+                  >
+                    {confirmDeleteId === fm.id ? (
+                      <>
+                        <span style={{ fontSize: '0.76rem', color: 'var(--crimson-loss)', fontWeight: 700 }}>
+                          سيتم حذف هذه المواجهة المرفوضة نهائياً.
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <button
+                            type="button"
+                            className="btn btn-danger-outline"
+                            disabled={busyId === fm.id}
+                            onClick={() => handleDeleteRejected(fm)}
+                            data-testid={`friendly_delete_confirm_btn_${fm.id}`}
+                            style={{ background: 'rgba(239, 68, 68, 0.16)', minHeight: 36, padding: '6px 12px', fontSize: '0.78rem' }}
+                          >
+                            <Trash2 size={15} />
+                            <span>{busyId === fm.id ? 'جاري الحذف...' : 'تأكيد الحذف'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            disabled={busyId === fm.id}
+                            onClick={() => setConfirmDeleteId(null)}
+                            data-testid={`friendly_delete_cancel_btn_${fm.id}`}
+                            style={{ minHeight: 36, padding: '6px 12px', fontSize: '0.78rem' }}
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-danger-outline"
+                        disabled={busyId === fm.id}
+                        onClick={() => setConfirmDeleteId(fm.id)}
+                        data-testid={`friendly_delete_btn_${fm.id}`}
+                        style={{ width: '100%', minHeight: 40, fontSize: '0.82rem' }}
+                      >
+                        <Trash2 size={15} />
+                        <span>حذف المواجهة المرفوضة</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

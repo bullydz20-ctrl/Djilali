@@ -365,6 +365,13 @@ export class ArenaService {
   constructor(db, onEvent = () => {}) {
     this.db = db;
     this.onEvent = onEvent;
+    this._readCacheEpoch = 1;
+    this._globalReadCache = null;
+  }
+
+  invalidateReadCache() {
+    this._readCacheEpoch += 1;
+    this._globalReadCache = null;
   }
 
   withTx(fn) {
@@ -372,6 +379,7 @@ export class ArenaService {
     try {
       const result = fn();
       this.db.exec('COMMIT');
+      this.invalidateReadCache();
       return result;
     } catch (err) {
       try {
@@ -384,7 +392,63 @@ export class ArenaService {
   }
 
   emitChange(type = 'state_updated', payload = {}) {
+    this.invalidateReadCache();
     this.onEvent({ type, ts: Date.now(), ...payload });
+  }
+
+  getGlobalReadSnapshot() {
+    if (this._globalReadCache && this._globalReadCache.epoch === this._readCacheEpoch) {
+      return this._globalReadCache.data;
+    }
+
+    const tournaments = this.db.prepare('SELECT * FROM tournaments ORDER BY id DESC').all().map(mapTournament);
+    const seasonLeaderboard = computeSeasonLeaderboard(this.db);
+    const hallOfFame = buildHallOfFame(this.db);
+    const adminDirectory = this.getAdminDirectory();
+    const hasHeadAdmin = this.hasHeadAdmin();
+    const registeredPlayersDirectory = this.db
+      .prepare('SELECT id, cp4_id, name, avatar_url, elysium_net_id, xemonet_id FROM player_profiles ORDER BY name COLLATE NOCASE ASC, id ASC')
+      .all()
+      .map((row) => ({
+        id: row.id,
+        cp4Id: row.cp4_id,
+        name: row.name,
+        avatarUrl: row.avatar_url ?? null,
+        elysiumNetId: row.elysium_net_id || '',
+        xeMoNetId: row.xemonet_id || ''
+      }));
+    const { playerVictimsMap, playerUnifiedStatsMap, victimsAchievements } = computeVictimsAndUnifiedRecords(this.db);
+    const friendlyMatchRows = this.db
+      .prepare(`
+        SELECT fm.*,
+          p1.name AS p1_name, p1.cp4_id AS p1_cp4_id, p1.avatar_url AS p1_avatar_url,
+          p2.name AS p2_name, p2.cp4_id AS p2_cp4_id, p2.avatar_url AS p2_avatar_url,
+          sub.name AS sub_name
+        FROM friendly_matches fm
+        LEFT JOIN player_profiles p1 ON p1.id = fm.player1_profile_id
+        LEFT JOIN player_profiles p2 ON p2.id = fm.player2_profile_id
+        LEFT JOIN player_profiles sub ON sub.id = fm.submitted_by_profile_id
+        ORDER BY
+          CASE WHEN fm.status = 'PENDING' THEN 0 ELSE 1 END ASC,
+          fm.created_at DESC,
+          fm.id DESC
+      `)
+      .all();
+
+    const data = {
+      tournaments,
+      seasonLeaderboard,
+      hallOfFame,
+      adminDirectory,
+      hasHeadAdmin,
+      registeredPlayersDirectory,
+      playerVictimsMap,
+      playerUnifiedStatsMap,
+      victimsAchievements,
+      friendlyMatchRows
+    };
+    this._globalReadCache = { epoch: this._readCacheEpoch, data };
+    return data;
   }
 
   logAudit(admin, tournamentId, actionType, summaryAr) {
@@ -1606,8 +1670,20 @@ export class ArenaService {
         (hasPermission(session.rawAdmin, 'EDIT_SCORES') || hasPermission(session.rawAdmin, 'MANAGE_PLAYERS'))
     );
 
-    const tournamentRows = this.db.prepare('SELECT * FROM tournaments ORDER BY id DESC').all();
-    const tournaments = tournamentRows.map(mapTournament);
+    const globalSnapshot = this.getGlobalReadSnapshot();
+    const {
+      tournaments,
+      seasonLeaderboard,
+      hallOfFame,
+      adminDirectory,
+      hasHeadAdmin,
+      registeredPlayersDirectory,
+      playerVictimsMap,
+      playerUnifiedStatsMap,
+      victimsAchievements,
+      friendlyMatchRows
+    } = globalSnapshot;
+
     let tournament = null;
     if (requestedTournamentId != null) {
       tournament = tournaments.find((t) => t.id === Number(requestedTournamentId)) || null;
@@ -1700,13 +1776,10 @@ export class ArenaService {
       });
 
     const { playerStats, overviewStats } = computeTournamentStats(approvedPlayers, allMatches);
-    const seasonLeaderboard = computeSeasonLeaderboard(this.db);
-    const hallOfFame = buildHallOfFame(this.db);
     const championPlayer = tournament?.championPlayerId
       ? players.find((p) => p.id === tournament.championPlayerId) || null
       : null;
 
-    const adminDirectory = this.getAdminDirectory();
     const cleanRequestedUsername =
       typeof requestedUsername === 'string' && requestedUsername.trim() ? requestedUsername.trim() : null;
     const matchedDirectoryAdmin = cleanRequestedUsername
@@ -1725,37 +1798,6 @@ export class ArenaService {
       : [];
 
     const playerProfiles = canManagePlayers ? this.queryPlayerProfiles() : [];
-
-    const registeredPlayersDirectory = this.db
-      .prepare('SELECT id, cp4_id, name, avatar_url, elysium_net_id, xemonet_id FROM player_profiles ORDER BY name COLLATE NOCASE ASC, id ASC')
-      .all()
-      .map((row) => ({
-        id: row.id,
-        cp4Id: row.cp4_id,
-        name: row.name,
-        avatarUrl: row.avatar_url ?? null,
-        elysiumNetId: row.elysium_net_id || '',
-        xeMoNetId: row.xemonet_id || ''
-      }));
-
-    const { playerVictimsMap, playerUnifiedStatsMap, victimsAchievements } = computeVictimsAndUnifiedRecords(this.db);
-
-    const friendlyMatchRows = this.db
-      .prepare(`
-        SELECT fm.*,
-          p1.name AS p1_name, p1.cp4_id AS p1_cp4_id, p1.avatar_url AS p1_avatar_url,
-          p2.name AS p2_name, p2.cp4_id AS p2_cp4_id, p2.avatar_url AS p2_avatar_url,
-          sub.name AS sub_name
-        FROM friendly_matches fm
-        LEFT JOIN player_profiles p1 ON p1.id = fm.player1_profile_id
-        LEFT JOIN player_profiles p2 ON p2.id = fm.player2_profile_id
-        LEFT JOIN player_profiles sub ON sub.id = fm.submitted_by_profile_id
-        ORDER BY
-          CASE WHEN fm.status = 'PENDING' THEN 0 ELSE 1 END ASC,
-          fm.created_at DESC,
-          fm.id DESC
-      `)
-      .all();
 
     const parsedDiscordProfId = Number(currentDiscordProfileId);
     const hasCallerProfile = Number.isInteger(parsedDiscordProfId) && parsedDiscordProfId > 0;
@@ -1802,7 +1844,7 @@ export class ArenaService {
       auditLogs,
       championPlayer,
       isRegistrationOpenNow,
-      hasHeadAdmin: this.hasHeadAdmin() || session?.admin?.role === AdminRole.HEAD_ADMIN,
+      hasHeadAdmin: hasHeadAdmin || session?.admin?.role === AdminRole.HEAD_ADMIN,
       adminDirectory,
       adminAccounts: isHeadAdmin ? this.listFullAdminsForHead() : [],
       currentAdmin: session ? session.admin : null,
@@ -2105,6 +2147,72 @@ export class ArenaService {
     });
 
     if (res.ok) this.emitChange('friendly_match_reviewed');
+    return res;
+  }
+
+  deleteFriendlyMatch(rawToken, matchId) {
+    const auth = this.requirePermission(rawToken, null);
+    if (!auth.ok) return auth;
+    if (
+      !hasPermission(auth.session.rawAdmin, 'EDIT_SCORES') &&
+      !hasPermission(auth.session.rawAdmin, 'MANAGE_PLAYERS')
+    ) {
+      return { ok: false, status: 403, error: 'ليس لديك صلاحية حذف المواجهات الودية المرفوضة.' };
+    }
+
+    const id = Number(matchId);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, status: 400, error: 'معرّف المواجهة الودية غير صالح.' };
+    }
+
+    const existing = this.db
+      .prepare(`
+        SELECT fm.*, p1.name AS p1_name, p2.name AS p2_name
+        FROM friendly_matches fm
+        LEFT JOIN player_profiles p1 ON p1.id = fm.player1_profile_id
+        LEFT JOIN player_profiles p2 ON p2.id = fm.player2_profile_id
+        WHERE fm.id = ?
+      `)
+      .get(id);
+    if (!existing) {
+      return { ok: false, status: 404, error: 'طلب المواجهة الودية غير موجود.' };
+    }
+
+    if (existing.status !== FriendlyMatchStatus.REJECTED) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'ONLY_REJECTED_FRIENDLY_MATCH_DELETABLE',
+        error: 'يمكن حذف المواجهات الودية المرفوضة فقط.'
+      };
+    }
+
+    const res = this.withTx(() => {
+      const info = this.db
+        .prepare('DELETE FROM friendly_matches WHERE id = ? AND status = ?')
+        .run(id, FriendlyMatchStatus.REJECTED);
+      if (!info.changes) {
+        return { ok: false, status: 404, error: 'طلب المواجهة الودية غير موجود أو تم حذفه بالفعل.' };
+      }
+
+      const p1Name = existing.p1_name || `#${existing.player1_profile_id}`;
+      const p2Name = existing.p2_name || `#${existing.player2_profile_id}`;
+      this.logAudit(
+        auth.session.rawAdmin,
+        null,
+        'DELETE_REJECTED_FRIENDLY_MATCH',
+        `حذف مواجهة ودية مرفوضة (${existing.game_title}): ${p1Name} ${existing.score1}-${existing.score2} ${p2Name}`
+      );
+
+      return {
+        ok: true,
+        status: 200,
+        deletedId: id,
+        messageAr: 'تم حذف المواجهة الودية المرفوضة نهائياً.'
+      };
+    });
+
+    if (res.ok) this.emitChange('friendly_match_deleted', { id });
     return res;
   }
 

@@ -746,3 +746,11 @@ export async function reviewFriendlyMatchApi(
   );
 }
 
+export async function deleteFriendlyMatchApi(matchId: number) {
+  return apiRequest<{ ok: boolean; deletedId: number; messageAr: string }>(
+    `/api/friendly-matches/${matchId}`,
+    {
+      method: 'DELETE'
+    }
+  );
+}

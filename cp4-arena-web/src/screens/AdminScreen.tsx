@@ -81,6 +81,7 @@ export function AdminScreen({
   onMergePlayerProfiles,
   onLinkPlayerDiscord,
   onReviewFriendlyMatch,
+  onDeleteRejectedFriendlyMatch,
   onNotify
 }: {
   state: ArenaState;
@@ -185,6 +186,7 @@ export function AdminScreen({
     matchId: number,
     payload: { action: 'APPROVE' | 'REJECT'; reviewNote?: string; score1?: number; score2?: number }
   ) => Promise<void>;
+  onDeleteRejectedFriendlyMatch?: (matchId: number) => Promise<void>;
   onNotify: (msg: string) => void;
 }) {
   const admin = state.currentAdmin;
@@ -556,6 +558,7 @@ export function AdminScreen({
               <AdminFriendlyMatchesTab
                 friendlyMatches={state.friendlyMatches || []}
                 onReviewFriendlyMatch={onReviewFriendlyMatch}
+                onDeleteRejectedFriendlyMatch={onDeleteRejectedFriendlyMatch}
               />
             )}
             {selected === 'SUB_ADMINS' && (

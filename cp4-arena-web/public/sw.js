@@ -1,13 +1,10 @@
-const CACHE_NAME = 'cp4-arena-shell-v3';
+const CACHE_NAME = 'cp4-arena-shell-v4';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
   '/favicon.png',
   '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png',
-  '/images/community-logo.jpg',
-  '/images/default-banner.jpg'
+  '/images/community-logo.jpg'
 ];
 
 self.addEventListener('install', (event) => {

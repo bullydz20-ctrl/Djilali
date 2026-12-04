@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
+import compression from 'compression';
 import express from 'express';
 import { createCloudStore, getPersistenceDiagnostics } from './cloudStore.js';
 import { openDatabase } from './db.js';
@@ -76,209 +76,6 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
-}
-
-const COMPRESSIBLE_CONTENT_TYPE_RE =
-  /^(text\/|application\/(json|javascript|ecmascript|manifest\+json|xml|wasm)|image\/svg\+xml)/i;
-
-function selectAcceptEncoding(headerValue) {
-  if (typeof headerValue !== 'string' || !headerValue) return null;
-  const lower = headerValue.toLowerCase();
-  const hasBr = /\bbr\b(?:\s*;\s*q=([0-9.]+))?/.exec(lower);
-  if (hasBr && (hasBr[1] === undefined || Number(hasBr[1]) > 0)) return 'br';
-  const hasGzip = /\bgzip\b(?:\s*;\s*q=([0-9.]+))?/.exec(lower);
-  if (hasGzip && (hasGzip[1] === undefined || Number(hasGzip[1]) > 0)) return 'gzip';
-  return null;
-}
-
-function createCompressionMiddleware() {
-  return function compressionMiddleware(req, res, next) {
-    if (
-      req.method === 'HEAD' ||
-      req.method === 'OPTIONS' ||
-      req.path === '/api/events' ||
-      req.headers.range
-    ) {
-      return next();
-    }
-
-    const encoding = selectAcceptEncoding(req.headers['accept-encoding']);
-    res.vary?.('Accept-Encoding');
-    if (!encoding) {
-      return next();
-    }
-
-    const origWrite = res.write.bind(res);
-    const origEnd = res.end.bind(res);
-    const origWriteHead = res.writeHead.bind(res);
-
-    let pendingWriteHead = null;
-    let decided = false;
-    let compressor = null;
-
-    const flushWriteHead = () => {
-      if (!pendingWriteHead) return;
-      const { statusCode, reason } = pendingWriteHead;
-      pendingWriteHead = null;
-      if (typeof reason === 'string') {
-        origWriteHead(statusCode, reason);
-      } else {
-        origWriteHead(statusCode);
-      }
-    };
-
-    const decide = (firstChunk, isFinal) => {
-      if (decided) return compressor;
-      decided = true;
-
-      const statusCode = pendingWriteHead?.statusCode ?? res.statusCode ?? 200;
-      const contentType = String(res.getHeader('Content-Type') || '');
-      const existingEncoding = String(res.getHeader('Content-Encoding') || '');
-      const cacheControl = String(res.getHeader('Cache-Control') || '');
-      const contentLengthHeader = res.getHeader('Content-Length');
-      const knownLength =
-        contentLengthHeader !== undefined && contentLengthHeader !== null
-          ? Number(contentLengthHeader)
-          : NaN;
-
-      const chunkSize =
-        firstChunk == null
-          ? isFinal
-            ? 0
-            : Infinity
-          : typeof firstChunk === 'string'
-            ? Buffer.byteLength(firstChunk)
-            : firstChunk.length;
-
-      const tooSmall =
-        (Number.isFinite(knownLength) && knownLength < 1024) ||
-        (isFinal && chunkSize < 1024);
-
-      const isCompressibleMime =
-        COMPRESSIBLE_CONTENT_TYPE_RE.test(contentType) &&
-        !/^text\/event-stream/i.test(contentType);
-
-      const skip =
-        statusCode < 200 ||
-        statusCode === 204 ||
-        statusCode === 304 ||
-        (existingEncoding && existingEncoding !== 'identity') ||
-        /no-transform/i.test(cacheControl) ||
-        !isCompressibleMime ||
-        tooSmall;
-
-      res.writeHead = origWriteHead;
-
-      if (skip) {
-        res.write = origWrite;
-        res.end = origEnd;
-        flushWriteHead();
-        return null;
-      }
-
-      res.removeHeader('Content-Length');
-      res.setHeader('Content-Encoding', encoding);
-      const etag = res.getHeader('ETag');
-      if (typeof etag === 'string' && !etag.startsWith('W/')) {
-        res.setHeader('ETag', `W/${etag}`);
-      }
-
-      flushWriteHead();
-
-      compressor =
-        encoding === 'br'
-          ? zlib.createBrotliCompress({
-              params: {
-                [zlib.constants.BROTLI_PARAM_QUALITY]: 4
-              }
-            })
-          : zlib.createGzip({ level: 6 });
-
-      compressor.on('data', (chunk) => {
-        if (!res.writableEnded) {
-          origWrite(chunk);
-        }
-      });
-      compressor.on('end', () => {
-        if (!res.writableEnded) {
-          origEnd();
-        }
-      });
-      compressor.on('error', () => {
-        if (!res.writableEnded) {
-          origEnd();
-        }
-      });
-      res.on('close', () => {
-        compressor?.destroy();
-      });
-
-      return compressor;
-    };
-
-    res.writeHead = function patchedWriteHead(statusCode, reasonOrHeaders, maybeHeaders) {
-      let reason = undefined;
-      let headers = undefined;
-      if (typeof reasonOrHeaders === 'string') {
-        reason = reasonOrHeaders;
-        headers = maybeHeaders;
-      } else if (reasonOrHeaders && typeof reasonOrHeaders === 'object') {
-        headers = reasonOrHeaders;
-      }
-      if (headers && typeof headers === 'object') {
-        for (const [key, val] of Object.entries(headers)) {
-          if (val !== undefined) res.setHeader(key, val);
-        }
-      }
-      res.statusCode = statusCode;
-      pendingWriteHead = { statusCode, reason };
-      return res;
-    };
-
-    res.write = function patchedWrite(chunk, chunkEncoding, cb) {
-      let enc = chunkEncoding;
-      let callback = cb;
-      if (typeof enc === 'function') {
-        callback = enc;
-        enc = undefined;
-      }
-      const stream = decide(chunk, false);
-      if (!stream) {
-        return origWrite(chunk, enc, callback);
-      }
-      return stream.write(chunk, enc, callback);
-    };
-
-    res.end = function patchedEnd(chunk, chunkEncoding, cb) {
-      let data = chunk;
-      let enc = chunkEncoding;
-      let callback = cb;
-      if (typeof data === 'function') {
-        callback = data;
-        data = undefined;
-        enc = undefined;
-      } else if (typeof enc === 'function') {
-        callback = enc;
-        enc = undefined;
-      }
-
-      const stream = decide(data, true);
-      if (!stream) {
-        return origEnd(data, enc, callback);
-      }
-      if (callback) {
-        stream.once('end', callback);
-      }
-      if (data !== undefined) {
-        stream.end(data, enc);
-      } else {
-        stream.end();
-      }
-      return res;
-    };
-
-    next();
-  };
 }
 
 const DISCORD_SESSION_COOKIE = 'cp4_discord_session';
@@ -481,7 +278,15 @@ export function createArenaApp({ dbPath, uploadsDir, distDir, cloudStore = null,
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(createCompressionMiddleware());
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req, res) => {
+        if (req.path === '/api/events') return false;
+        return compression.filter(req, res);
+      }
+    })
+  );
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');

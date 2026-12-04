@@ -80,6 +80,39 @@ test('HTTP compression middleware compresses API JSON and static bundle assets w
     assert.ok(Array.isArray(decompressedBr.gameCatalog));
     assert.ok(brState.body.length < Buffer.byteLength(JSON.stringify(decompressedBr)) * 0.6);
 
+    // Verify full HTML and every streamed multi-chunk JS/CSS bundle asset matches disk bytes cleanly
+    const htmlRes = await rawGet(srv.baseUrl, '/', { 'Accept-Encoding': 'br, gzip' });
+    assert.equal(htmlRes.status, 200);
+    const htmlText =
+      htmlRes.headers['content-encoding'] === 'br'
+        ? zlib.brotliDecompressSync(htmlRes.body).toString('utf8')
+        : htmlRes.headers['content-encoding'] === 'gzip'
+          ? zlib.gunzipSync(htmlRes.body).toString('utf8')
+          : htmlRes.body.toString('utf8');
+    assert.ok(htmlText.includes('id="root"'));
+
+    const assetPaths = [...htmlText.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+    assert.ok(assetPaths.length >= 2, 'Expected built HTML to reference /assets/ bundles');
+    for (const assetPath of assetPaths) {
+      for (const encHeader of ['br, gzip', 'gzip']) {
+        const assetRes = await rawGet(srv.baseUrl, assetPath, { 'Accept-Encoding': encHeader });
+        assert.equal(assetRes.status, 200, `Expected 200 for ${assetPath} with ${encHeader}`);
+        const rawEnc = assetRes.headers['content-encoding'];
+        const decoded =
+          rawEnc === 'br'
+            ? zlib.brotliDecompressSync(assetRes.body)
+            : rawEnc === 'gzip'
+              ? zlib.gunzipSync(assetRes.body)
+              : assetRes.body;
+        const expectedDisk = fs.readFileSync(path.join(distDir, assetPath));
+        assert.equal(
+          decoded.equals(expectedDisk),
+          true,
+          `Streamed bundle ${assetPath} (${encHeader}) must decompress to exact disk bytes`
+        );
+      }
+    }
+
     const logoRes = await rawGet(srv.baseUrl, '/images/community-logo.jpg', { 'Accept-Encoding': 'br, gzip' });
     assert.equal(logoRes.status, 200);
     assert.equal(logoRes.headers['content-encoding'], undefined);
@@ -187,5 +220,5 @@ test('Frontend performance optimizations: non-blocking fonts, chunk prefetching,
   assert.ok(themeCss.includes('translate3d('), 'rtlTabEnter should use GPU-composited translate3d');
 
   const swJs = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
-  assert.ok(swJs.includes('cp4-arena-shell-v4'), 'Service worker cache name should be bumped to drop old heavy caches');
+  assert.ok(swJs.includes('cp4-arena-shell-v5'), 'Service worker cache name should be bumped to drop old caches');
 });

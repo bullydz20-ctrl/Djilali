@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cp4-arena-shell-v4';
+const CACHE_NAME = 'cp4-arena-shell-v5';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -27,7 +27,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) {
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) {
     return;
   }
 
@@ -35,8 +35,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((c) => c.put('/', clone)).catch(() => undefined);
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('/', clone)).catch(() => undefined);
+          }
           return response;
         })
         .catch(() => caches.match('/'))
@@ -48,7 +50,9 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
-        if (response.ok && url.origin === self.location.origin) {
+        const ct = (response.headers.get('content-type') || '').toLowerCase();
+        const isAssetHtmlFallback = url.pathname.startsWith('/assets/') && ct.includes('text/html');
+        if (response.ok && !isAssetHtmlFallback) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((c) => c.put(request, clone)).catch(() => undefined);
         }
